@@ -1,0 +1,58 @@
+{
+    "Accessory": {
+        "median_price": 7647.11,
+        "max_reviews_log": 6.902742737158593
+    },
+    "Charger / Power Bank": {
+        "median_price": 6221.94,
+        "max_reviews_log": 6.71295620067707
+    },
+    "Clothing": {
+        "median_price": 499.0,
+        "max_reviews_log": 7.614312146452
+    },
+    "Desktop PC": {
+        "median_price": 306960.07,
+        "max_reviews_log": 6.693323668269949
+    },
+    "Headphones": {
+        "median_price": 14770.17,
+        "max_reviews_log": 8.734077192559303
+    },
+    "Keyboard": {
+        "median_price": 23168.68,
+        "max_reviews_log": 6.858565034791365
+    },
+    "Laptop": {
+        "median_price": 195095.49,
+        "max_reviews_log": 7.278628942320682
+    },
+    "Mobile Phone": {
+        "median_price": 72849.92,
+        "max_reviews_log": 6.723832440821209
+    },
+    "Monitor": {
+        "median_price": 29220.34,
+        "max_reviews_log": 6.839476438228843
+    },
+    "Mouse": {
+        "median_price": 9180.41,
+        "max_reviews_log": 7.773594467360194
+    },
+    "Other": {
+        "median_price": 26864.69,
+        "max_reviews_log": 7.410347097821024
+    },
+    "Smartwatch": {
+        "median_price": 26269.945,
+        "max_reviews_log": 7.405495663199472
+    },
+    "Speaker": {
+        "median_price": 20714.84,
+        "max_reviews_log": 7.329093736246592
+    },
+    "Tablet": {
+        "median_price": 87517.5,
+        "max_reviews_log": 6.821107472256465
+    }
+}
