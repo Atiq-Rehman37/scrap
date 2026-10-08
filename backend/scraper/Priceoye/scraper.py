@@ -23,7 +23,7 @@ def scrape_priceoye(query):
     try:
         driver.get(url)
 
-        # time.sleep(3)  # Wait for the page to load
+        time.sleep(3)  # Wait for the page to load
 
         print(f"Opened PriceOye search: {query}")
 
