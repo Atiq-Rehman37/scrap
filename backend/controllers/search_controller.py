@@ -1,4 +1,10 @@
+
 import re
+import logging
+
+# =========================================================
+# SCRAPERS AND PARSERS
+# =========================================================
 
 from scraper.Amazon.scraper import scrape_amazon
 from scraper.Amazon.parser import parse_product as parse_amazon_product
@@ -9,155 +15,118 @@ from scraper.Daraz.parser import parse_product as parse_daraz_product
 from scraper.Priceoye.scraper import scrape_priceoye
 from scraper.Priceoye.parser import parse_product as parse_priceoye_product
 
+from scraper.Laam.scraper import scrape_laam
+from scraper.Laam.parser import parse_laam_product
+
+# =========================================================
+# DATABASE AND AI
+# =========================================================
+
 from database.product_repository import insert_products
-
-# AI Recommendation
 from ai.search_recommender import recommend_search_results
+from matching.product_matcher import match_product
 
 
-def search_product_controller(query):
+logger = logging.getLogger(__name__)
 
-    # =========================================================
-    # AMAZON
-    # =========================================================
 
-    amazon_html = scrape_amazon(query)
+# =========================================================
+# COLLECT STORE PRODUCTS
+# =========================================================
 
-    amazon_products = []
+def collect_store_products(store, query, scraper, parser):
 
-    for html in amazon_html:
-        product = parse_amazon_product(html)
+    products = []
 
-        if product:
-            amazon_products.append(product)
+    try:
+        html_cards = scraper(query)
 
-    # =========================================================
-    # DARAZ
-    # =========================================================
+        for html in html_cards:
 
-    daraz_html = scrape_daraz(query)
+            try:
+                product = parser(html)
 
-    daraz_products = []
+                if isinstance(product, dict):
+                    products.append(product)
 
-    for html in daraz_html:
-        product = parse_daraz_product(html)
+            except Exception:
+                logger.exception(
+                    "%s product parsing failed",
+                    store
+                )
 
-        if product:
-            daraz_products.append(product)
-
-    # =========================================================
-    # PRICEOYE
-    # =========================================================
-
-    priceoye_html = scrape_priceoye(query)
-
-    priceoye_products = []
-
-    for html in priceoye_html:
-        product = parse_priceoye_product(html)
-
-        if product:
-            priceoye_products.append(product)
-
-    # =========================================================
-    # COMBINE ALL STORE PRODUCTS
-    # =========================================================
-
-    products = (
-        amazon_products
-        + daraz_products
-        + priceoye_products
-    )
-
-    # =========================================================
-    # NORMALIZE / VALIDATE PRODUCTS
-    # =========================================================
-
-    clean_products = []
-
-    for product in products:
-
-        # -----------------------------------------------------
-        # Make sure product is valid
-        # -----------------------------------------------------
-
-        if not product:
-            continue
-
-        # Skip product if any field is None
-        if any(
-            value is None
-            for value in product.values()
-        ):
-            continue
-
-        # -----------------------------------------------------
-        # IMAGE VALIDATION
-        # -----------------------------------------------------
-
-        image_url = str(
-            product.get(
-                "image_url",
-                ""
-            )
+    except Exception:
+        logger.exception(
+            "%s scraper failed",
+            store
         )
 
-        if image_url.startswith(
-            "data:image"
-        ):
-            continue
+    return products
 
-        # -----------------------------------------------------
-        # PRICE NORMALIZATION
-        # -----------------------------------------------------
 
-        price_text = str(
-            product["price"]
+# =========================================================
+# NORMALIZE PRODUCTS
+# =========================================================
+
+def normalize_product(product):
+
+    if not isinstance(product, dict):
+        return None
+
+    product = product.copy()
+
+    required_fields = [
+        "store",
+        "title",
+        "price",
+        "rating",
+        "reviews_count",
+        "image_url",
+        "product_url",
+    ]
+
+    for field in required_fields:
+        if product.get(field) is None:
+            return None
+
+    if not str(product["title"]).strip():
+        return None
+
+    if not str(product["product_url"]).strip():
+        return None
+
+    image_url = str(product["image_url"]).strip()
+
+    if (
+        not image_url
+        or image_url.startswith("data:image")
+    ):
+        return None
+
+    # Price normalization
+    price_text = str(product["price"])
+
+    if str(product["store"]).lower() == "daraz":
+        price_number = re.sub(
+            r"[^0-9]",
+            "",
+            price_text
+        )
+    else:
+        price_number = re.sub(
+            r"[^0-9.]",
+            "",
+            price_text
         )
 
-        if product["store"] == "Daraz":
+    if not price_number:
+        return None
 
-            # Example:
-            # PKR 18,999
-            #
-            # becomes:
-            # 18999
+    try:
+        product["price"] = float(price_number)
+        product["rating"] = float(product["rating"])
 
-            price_number = re.sub(
-                r"[^0-9]",
-                "",
-                price_text
-            )
-
-        else:
-
-            # Amazon and PriceOye
-            #
-            # Keep decimal values.
-
-            price_number = re.sub(
-                r"[^0-9.]",
-                "",
-                price_text
-            )
-
-        if not price_number:
-            continue
-
-        try:
-            product["price"] = float(
-                price_number
-            )
-        except ValueError:
-            continue
-
-        # -----------------------------------------------------
-        # REVIEW COUNT NORMALIZATION
-        # -----------------------------------------------------
-
-        reviews_text = str(
-            product["reviews_count"]
-        )
+        reviews_text = str(product["reviews_count"])
 
         reviews_number = re.sub(
             r"[^0-9]",
@@ -166,66 +135,203 @@ def search_product_controller(query):
         )
 
         if not reviews_number:
+            return None
+
+        product["reviews_count"] = int(
+            reviews_number
+        )
+
+    except (ValueError, TypeError):
+        return None
+
+    if product["price"] <= 0:
+        return None
+
+    if not 0 <= product["rating"] <= 5:
+        return None
+
+    if product["reviews_count"] < 0:
+        return None
+
+    # Preserve missing availability as unknown
+    product["availability"] = product.get(
+        "availability"
+    )
+
+    product.setdefault("brand", None)
+
+    product["image_url"] = image_url
+
+    return product
+
+
+# =========================================================
+# FILTER IRRELEVANT LAAM PRODUCTS
+# =========================================================
+
+def filter_laam_products(products, query):
+
+    filtered = []
+
+    for product in products:
+
+        title = product.get("title")
+
+        if not title:
             continue
 
         try:
-            product["reviews_count"] = int(
-                reviews_number
+            match = match_product(
+                query,
+                title
             )
-        except ValueError:
-            continue
 
-        # -----------------------------------------------------
-        # RATING NORMALIZATION
-        # -----------------------------------------------------
+            # Exclude products identified as accessories
+            # or different models.
+            if match["match_type"] in {
+                "accessory",
+                "different_model"
+            }:
+                continue
 
-        try:
-            product["rating"] = float(
-                product["rating"]
+            # Require at least some query relevance.
+            if match["match_score"] <= 0:
+                continue
+
+            filtered.append(product)
+
+        except Exception:
+            logger.exception(
+                "LAAM product matching failed"
             )
-        except (
-            ValueError,
-            TypeError
-        ):
-            continue
 
-        # -----------------------------------------------------
-        # BASIC VALIDATION
-        # -----------------------------------------------------
+    return filtered
 
-        if product["price"] <= 0:
-            continue
 
-        if (
-            product["rating"] < 0
-            or product["rating"] > 5
-        ):
-            continue
+# =========================================================
+# MAIN SEARCH CONTROLLER
+# =========================================================
 
-        if product["reviews_count"] < 0:
-            continue
+def search_product_controller(query):
 
-        # -----------------------------------------------------
-        # ADD CLEAN PRODUCT
-        # -----------------------------------------------------
+    query = str(query or "").strip()
 
-        clean_products.append(
+    if not query:
+        return {
+            "query": query,
+            "products_found": 0,
+            "products": [],
+            "ai": {
+                "product_type": None,
+                "candidates_found": 0,
+                "recommendations": [],
+            },
+        }
+
+    # -----------------------------------------------------
+    # AMAZON
+    # -----------------------------------------------------
+
+    amazon_products = collect_store_products(
+        "Amazon",
+        query,
+        scrape_amazon,
+        parse_amazon_product
+    )
+
+    # -----------------------------------------------------
+    # DARAZ
+    # -----------------------------------------------------
+
+    daraz_products = collect_store_products(
+        "Daraz",
+        query,
+        scrape_daraz,
+        parse_daraz_product
+    )
+
+    # -----------------------------------------------------
+    # PRICEOYE
+    # -----------------------------------------------------
+
+    priceoye_products = collect_store_products(
+        "PriceOye",
+        query,
+        scrape_priceoye,
+        parse_priceoye_product
+    )
+
+    # -----------------------------------------------------
+    # LAAM
+    # -----------------------------------------------------
+
+    laam_products = collect_store_products(
+        "LAAM",
+        query,
+        scrape_laam,
+        parse_laam_product
+    )
+
+    laam_products = filter_laam_products(
+        laam_products,
+        query
+    )
+
+    # -----------------------------------------------------
+    # COMBINE PRODUCTS
+    # -----------------------------------------------------
+
+    all_products = (
+        amazon_products
+        + daraz_products
+        + priceoye_products
+        + laam_products
+    )
+
+    # -----------------------------------------------------
+    # NORMALIZE AND REMOVE DUPLICATES
+    # -----------------------------------------------------
+
+    clean_products = []
+    seen_products = set()
+
+    for product in all_products:
+
+        clean_product = normalize_product(
             product
         )
 
-    # =========================================================
-    # SAVE CLEAN PRODUCTS TO POSTGRESQL
-    # =========================================================
+        if clean_product is None:
+            continue
+
+        unique_key = (
+            str(clean_product["store"]).lower(),
+            str(clean_product["product_url"]).strip()
+        )
+
+        if unique_key in seen_products:
+            continue
+
+        seen_products.add(unique_key)
+        clean_products.append(clean_product)
+
+    # -----------------------------------------------------
+    # SAVE TO POSTGRESQL
+    # -----------------------------------------------------
 
     if clean_products:
 
-        insert_products(
-            clean_products
-        )
+        try:
+            insert_products(clean_products)
 
-    # =========================================================
-    # AI RECOMMENDATION
-    # =========================================================
+        except Exception:
+            logger.exception(
+                "PostgreSQL insertion failed"
+            )
+
+    # -----------------------------------------------------
+    # AI RECOMMENDATIONS
+    # -----------------------------------------------------
 
     ai_result = {
         "product_type": None,
@@ -236,96 +342,37 @@ def search_product_controller(query):
     if clean_products:
 
         try:
-
-            ai_result = (
-                recommend_search_results(
+            result = recommend_search_results(
                 clean_products,
                 query=query,
-                top_n=10,
-    )
-)
-
-        except Exception as error:
-
-            # Do NOT break normal search if the AI module fails.
-            print(
-                "\nAI recommendation error:"
+                top_n=10
             )
 
-            print(error)
+            if isinstance(result, dict):
+                ai_result.update(result)
 
-    # =========================================================
-    # DEBUG INFORMATION
-    # =========================================================
+        except Exception:
+            logger.exception(
+                "AI recommendation failed"
+            )
 
-    print(
-        "\n================================"
-    )
-
-    print(
-        "AI SEARCH RECOMMENDATION"
-    )
-
-    print(
-        "================================"
-    )
-
-    print(
-        f"Query: {query}"
-    )
-
-    print(
-        f"Clean products: "
-        f"{len(clean_products)}"
-    )
-
-    print(
-        f"Detected product type: "
-        f"{ai_result['product_type']}"
-    )
-
-    print(
-        f"AI candidates: "
-        f"{ai_result['candidates_found']}"
-    )
-
-    print(
-        f"Recommendations returned: "
-        f"{len(ai_result['recommendations'])}"
-    )
-
-    # =========================================================
+    # -----------------------------------------------------
     # API RESPONSE
-    # =========================================================
+    # -----------------------------------------------------
 
     return {
         "query": query,
-
-        # All normal search results
-        "products_found": len(
-            clean_products
-        ),
-
+        "products_found": len(clean_products),
         "products": clean_products,
-
-        # AI information
         "ai": {
-            "product_type": (
-                ai_result[
-                    "product_type"
-                ]
+            "product_type": ai_result.get(
+                "product_type"
             ),
-
-            "candidates_found": (
-                ai_result[
-                    "candidates_found"
-                ]
+            "candidates_found": ai_result.get(
+                "candidates_found", 0
             ),
-
-            "recommendations": (
-                ai_result[
-                    "recommendations"
-                ]
+            "recommendations": ai_result.get(
+                "recommendations", []
             ),
         },
     }

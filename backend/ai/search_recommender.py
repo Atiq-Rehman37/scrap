@@ -1,3 +1,4 @@
+
 """Live search recommendations for PriceWise."""
 
 import numpy as np
@@ -9,92 +10,210 @@ from ai.reference_stats import (
     load_reference_stats,
     create_features_with_reference_stats,
 )
+
 from matching.product_matcher import match_product
 
 
+# =========================================================
+# PREPARE SEARCH PRODUCTS
+# =========================================================
+
 def prepare_search_products(products):
-    """Validate and prepare product data from the search controller."""
+    """Validate and prepare products from all stores."""
+
     if not products:
         return pd.DataFrame()
 
     df = pd.DataFrame(products)
+
     if df.empty:
         return df
 
     required_columns = [
-        "title", "store", "price", "rating", "reviews_count", "availability"
+        "title",
+        "store",
+        "price",
+        "rating",
+        "reviews_count",
+        "availability",
     ]
-    missing_columns = [col for col in required_columns if col not in df.columns]
+
+    missing_columns = [
+        col for col in required_columns
+        if col not in df.columns
+    ]
+
     if missing_columns:
-        raise ValueError(f"Missing product columns: {missing_columns}")
+        raise ValueError(
+            f"Missing product columns: {missing_columns}"
+        )
 
+    # Convert numeric columns
     for col in ("price", "rating", "reviews_count"):
-        df[col] = pd.to_numeric(df[col], errors="coerce")
+        df[col] = pd.to_numeric(
+            df[col],
+            errors="coerce"
+        )
 
-    df = df.dropna(subset=["title", "store", "price", "rating", "reviews_count"]).copy()
+    # Only numeric fields required by the current model
+    # must be present.
+    df = df.dropna(
+        subset=[
+            "title",
+            "store",
+            "price",
+            "rating",
+            "reviews_count",
+        ]
+    ).copy()
+
+    # Validate values
     df = df[
         (df["price"] > 0)
         & df["rating"].between(0, 5)
         & (df["reviews_count"] >= 0)
     ].copy()
 
-    df["title_clean"] = df["title"].astype(str).str.lower().str.strip()
-    df["is_available"] = (
-        df["availability"].astype(str).str.lower().eq("available").astype(int)
+    if df.empty:
+        return df.reset_index(drop=True)
+
+    # Normalize titles
+    df["title_clean"] = (
+        df["title"]
+        .astype(str)
+        .str.lower()
+        .str.strip()
     )
-    df["reviews_log"] = np.log1p(df["reviews_count"])
-    df["product_type"] = df["title_clean"].apply(detect_product_type)
+
+    # Availability handling:
+    # None means unknown, not confirmed unavailable.
+    # The current XGBoost model requires a numeric flag.
+    # Unknown availability maps to 0 for compatibility,
+    # but the original availability remains unchanged.
+    df["is_available"] = (
+        df["availability"]
+        .astype(str)
+        .str.lower()
+        .str.strip()
+        .isin([
+            "available",
+            "in stock",
+            "instock",
+            "true",
+            "1",
+        ])
+        .astype(int)
+    )
+
+    # Log-transform review counts
+    df["reviews_log"] = np.log1p(
+        df["reviews_count"]
+    )
+
+    # Detect product categories
+    df["product_type"] = (
+        df["title_clean"]
+        .apply(detect_product_type)
+    )
+
     return df.reset_index(drop=True)
 
 
+# =========================================================
+# DETECT SEARCH CATEGORY
+# =========================================================
+
 def detect_search_product_type(query):
-    """Identify the category requested by the user, if recognized."""
+    """Detect product category from the search query."""
+
     if not query:
         return None
-    detected_type = detect_product_type(str(query).lower().strip())
-    return detected_type if detected_type != "Other" else None
+
+    detected_type = detect_product_type(
+        str(query).lower().strip()
+    )
+
+    if detected_type == "Other":
+        return None
+
+    return detected_type
 
 
 def find_dominant_product_type(df):
-    """Fallback to the most common non-Other category in the results."""
+    """Find the most common recognized product category."""
+
     if df.empty:
         return None
-    valid_df = df[df["product_type"] != "Other"]
+
+    valid_df = df[
+        df["product_type"] != "Other"
+    ]
+
     if valid_df.empty:
         return None
-    return valid_df["product_type"].value_counts().index[0]
 
+    return (
+        valid_df["product_type"]
+        .value_counts()
+        .index[0]
+    )
+
+
+# =========================================================
+# FILTER RELEVANT PRODUCTS
+# =========================================================
 
 def filter_relevant_products(df, query=None):
-    """Keep products from the detected search category."""
+    """Filter products using detected category."""
+
     if df.empty:
         return df, None
 
     target_type = detect_search_product_type(query)
+
     if target_type is None:
         target_type = find_dominant_product_type(df)
+
     if target_type is None:
         return df.reset_index(drop=True), None
 
-    filtered_df = df[df["product_type"] == target_type].copy()
+    filtered_df = df[
+        df["product_type"] == target_type
+    ].copy()
+
     return filtered_df.reset_index(drop=True), target_type
 
 
+# =========================================================
+# PRODUCT MATCHING
+# =========================================================
+
 def add_query_match_score(df, query):
-    """Use the product matcher to score relevance and prioritize exact models."""
+    """Calculate query relevance and model matching."""
+
     if df.empty:
         return df
 
     df = df.copy()
+
     if not query:
         df["query_match_score"] = 0.0
         df["match_type"] = "general"
         df["match_priority"] = 1
+
         return df
 
-    matches = df["title"].apply(lambda title: match_product(query, title))
-    df["query_match_score"] = matches.apply(lambda result: result["match_score"])
-    df["match_type"] = matches.apply(lambda result: result["match_type"])
+    matches = df["title"].apply(
+        lambda title: match_product(query, title)
+    )
+
+    df["query_match_score"] = matches.apply(
+        lambda result: result["match_score"]
+    )
+
+    df["match_type"] = matches.apply(
+        lambda result: result["match_type"]
+    )
 
     priority = {
         "exact_model": 3,
@@ -102,28 +221,56 @@ def add_query_match_score(df, query):
         "different_model": 1,
         "accessory": 0,
     }
-    df["match_priority"] = df["match_type"].map(priority).fillna(0).astype(int)
+
+    df["match_priority"] = (
+        df["match_type"]
+        .map(priority)
+        .fillna(0)
+        .astype(int)
+    )
+
     return df
 
 
+# =========================================================
+# FEATURE ENGINEERING
+# =========================================================
+
 def create_search_features(df):
-    """Generate model features using fixed training-reference statistics."""
+    """Generate features using training reference stats."""
+
     if df.empty:
         return df
-    reference_stats = load_reference_stats()
-    return create_features_with_reference_stats(df, reference_stats)
 
+    reference_stats = load_reference_stats()
+
+    return create_features_with_reference_stats(
+        df,
+        reference_stats
+    )
+
+
+# =========================================================
+# XGBOOST RECOMMENDATION
+# =========================================================
 
 def apply_recommendation_model(df, query):
-    """Predict XGBoost tiers, score query relevance and rank products."""
+    """Predict recommendation tiers and rank products."""
+
     if df.empty:
         return df
 
+    # XGBoost predictions
     df = predict_recommendations(df)
-    df = add_query_match_score(df, query)
 
-    # Main change: exact-model identity precedes fuzzy query similarity.
-    # XGBoost tiers and confidence are tie-breakers within relevance groups.
+    # Query matching
+    df = add_query_match_score(
+        df,
+        query
+    )
+
+    # Exact product matching gets priority,
+    # followed by similarity and AI prediction.
     df = df.sort_values(
         by=[
             "match_priority",
@@ -131,42 +278,87 @@ def apply_recommendation_model(df, query):
             "predicted_label",
             "prediction_confidence",
         ],
-        ascending=[False, False, False, False],
+        ascending=[
+            False,
+            False,
+            False,
+            False,
+        ],
     ).reset_index(drop=True)
+
     return df
 
 
+# =========================================================
+# JSON SERIALIZATION
+# =========================================================
+
 def make_json_safe(value):
-    """Convert pandas/NumPy scalars to JSON-compatible Python values."""
+    """Convert pandas and NumPy values to JSON-safe types."""
+
     if value is None:
         return None
-    if isinstance(value, (list, dict, tuple)):
-        return value
-    if pd.isna(value):
-        return None
+
     if isinstance(value, np.integer):
         return int(value)
+
     if isinstance(value, np.floating):
         return float(value)
+
     if isinstance(value, np.bool_):
         return bool(value)
+
+    if isinstance(value, dict):
+        return {
+            key: make_json_safe(item)
+            for key, item in value.items()
+        }
+
+    if isinstance(value, (list, tuple)):
+        return [
+            make_json_safe(item)
+            for item in value
+        ]
+
+    if pd.isna(value):
+        return None
+
     return value
 
 
 def format_recommendations(df):
-    """Serialize recommendation rows for the FastAPI response."""
+    """Convert recommendation rows to API response data."""
+
     if df.empty:
         return []
+
     results = []
+
     for _, row in df.iterrows():
-        product = {column: make_json_safe(row[column]) for column in df.columns}
+
+        product = {
+            column: make_json_safe(row[column])
+            for column in df.columns
+        }
+
         results.append(product)
+
     return results
 
 
-def recommend_search_results(products, query=None, top_n=10):
-    """Complete live search → category → XGBoost → model matching pipeline."""
+# =========================================================
+# MAIN RECOMMENDATION FUNCTION
+# =========================================================
+
+def recommend_search_results(
+    products,
+    query=None,
+    top_n=10
+):
+    """Run the complete PriceWise recommendation pipeline."""
+
     df = prepare_search_products(products)
+
     if df.empty:
         return {
             "product_type": None,
@@ -174,7 +366,12 @@ def recommend_search_results(products, query=None, top_n=10):
             "recommendations": [],
         }
 
-    filtered_df, target_type = filter_relevant_products(df, query=query)
+    # Detect category and filter products
+    filtered_df, target_type = filter_relevant_products(
+        df,
+        query=query
+    )
+
     if filtered_df.empty:
         return {
             "product_type": target_type,
@@ -182,12 +379,26 @@ def recommend_search_results(products, query=None, top_n=10):
             "recommendations": [],
         }
 
-    filtered_df = create_search_features(filtered_df)
-    ranked_df = apply_recommendation_model(filtered_df, query=query)
-    ranked_df = ranked_df.head(top_n).copy()
+    # Generate ML features
+    filtered_df = create_search_features(
+        filtered_df
+    )
+
+    # Apply XGBoost and product matching
+    ranked_df = apply_recommendation_model(
+        filtered_df,
+        query=query
+    )
+
+    # Select top recommendations
+    ranked_df = ranked_df.head(
+        top_n
+    ).copy()
 
     return {
         "product_type": target_type,
         "candidates_found": len(filtered_df),
-        "recommendations": format_recommendations(ranked_df),
+        "recommendations": format_recommendations(
+            ranked_df
+        ),
     }
