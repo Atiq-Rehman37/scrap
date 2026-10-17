@@ -2,14 +2,18 @@
 import re
 from decimal import Decimal, ROUND_HALF_UP
 from urllib.parse import (
-    urljoin, urlsplit, urlunsplit, parse_qs, urlencode
+    urljoin,
+    urlsplit,
+    urlunsplit,
+    parse_qs,
+    urlencode
 )
 
 from bs4 import BeautifulSoup
 
 
 BASE_URL = "https://www.flipkart.com"
-INR_TO_PKR = Decimal("3.10")  # Temporary conversion rate
+INR_TO_PKR = Decimal("3.10")
 
 
 def get_text(element):
@@ -28,7 +32,9 @@ def convert_price_to_pkr(price_text):
     if not match:
         return None
 
-    amount = Decimal(match.group(1).replace(",", ""))
+    amount = Decimal(
+        match.group(1).replace(",", "")
+    )
 
     return int(
         (amount * INR_TO_PKR).quantize(
@@ -100,23 +106,22 @@ def get_reviews_count(card):
         re.IGNORECASE
     )
 
-    return int(match.group(1).replace(",", "")) if match else None
+    return (
+        int(match.group(1).replace(",", ""))
+        if match
+        else None
+    )
 
 
 def parse_laptop(card):
-    title_element = card.select_one(
-        ".RG5Slk, h2"
+    title = get_text(
+        card.select_one(".RG5Slk, h2")
     )
 
-    title = get_text(title_element)
     brand = title.split()[0] if title else None
 
-    price_element = card.select_one(
-        ".hZ3P6w"
-    )
-
     price = convert_price_to_pkr(
-        get_text(price_element)
+        get_text(card.select_one(".hZ3P6w"))
     )
 
     image_url = get_image(
@@ -142,10 +147,11 @@ def parse_laptop(card):
 
 
 def parse_clothing(card):
-    brand = get_text(card.select_one(".Fo1I0b"))
+    brand = get_text(
+        card.select_one(".Fo1I0b")
+    )
 
     title_element = card.select_one("a.atJtCj")
-
     title = None
 
     if title_element:
@@ -172,7 +178,8 @@ def parse_clothing(card):
 
     href = (
         title_element.get("href")
-        if title_element else None
+        if title_element
+        else None
     )
 
     return {
@@ -191,9 +198,6 @@ def parse_clothing(card):
 def parse_flipkart_products(html_cards):
     products = []
     seen_urls = set()
-
-    total_candidates = 0
-    skipped = 0
 
     for html in html_cards:
         try:
@@ -217,28 +221,12 @@ def parse_flipkart_products(html_cards):
                 ]
 
             for product in candidates:
-                total_candidates += 1
-
-                missing = [
-                    field
-                    for field in (
-                        "title",
-                        "price",
-                        "product_url",
-                        "image_url"
-                    )
-                    if product[field] is None
-                    or product[field] == ""
-                ]
-
-                if missing:
-                    skipped += 1
-                    print(
-                        "[FLIPKART] Skipped product:",
-                        product["title"],
-                        "| Missing:",
-                        ", ".join(missing)
-                    )
+                if not all([
+                    product["title"],
+                    product["price"] is not None,
+                    product["product_url"],
+                    product["image_url"]
+                ]):
                     continue
 
                 url = product["product_url"]
@@ -249,11 +237,7 @@ def parse_flipkart_products(html_cards):
                 seen_urls.add(url)
                 products.append(product)
 
-        except Exception as error:
-            print("[FLIPKART] Parser error:", error)
-
-    print("[FLIPKART] Candidates:", total_candidates)
-    print("[FLIPKART] Skipped:", skipped)
-    print("[FLIPKART] Parsed:", len(products))
+        except Exception:
+            continue
 
     return products

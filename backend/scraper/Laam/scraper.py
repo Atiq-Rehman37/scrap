@@ -14,8 +14,8 @@ BASE_URL = "https://laam.com"
 CATEGORY_BASE_URL = f"{BASE_URL}/nodes/"
 SEARCH_BASE_URL = f"{BASE_URL}/search?search="
 
+CARD_SELECTOR = ".product_card"
 
-# Known LAAM category slugs
 CATEGORY_MAP = {
     "men t shirt": "men-t-shirt-515",
     "mens t shirt": "men-t-shirt-515",
@@ -39,9 +39,6 @@ CATEGORY_MAP = {
 
 
 def normalize_query(query):
-    """
-    Normalize user search text for category matching.
-    """
     query = str(query or "").lower().strip()
 
     query = re.sub(r"[-_]+", " ", query)
@@ -52,46 +49,37 @@ def normalize_query(query):
 
 
 def build_laam_url(query):
-    """
-    Use a known category URL when available.
-    Otherwise use LAAM's normal search URL.
-    """
     normalized_query = normalize_query(query)
 
     if not normalized_query:
         return None
 
-    # Support direct category slugs such as men-t-shirt-515
     slug = str(query).strip().strip("/")
 
-    if re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*-\d+", slug.lower()):
-        return f"{CATEGORY_BASE_URL}{quote(slug.lower(), safe='-')}"
+    if re.fullmatch(
+        r"[a-z0-9]+(?:-[a-z0-9]+)*-\d+",
+        slug.lower()
+    ):
+        return (
+            f"{CATEGORY_BASE_URL}"
+            f"{quote(slug.lower(), safe='-')}"
+        )
 
-    # Look for a mapped category
     category_slug = CATEGORY_MAP.get(normalized_query)
 
     if category_slug:
         return f"{CATEGORY_BASE_URL}{category_slug}"
 
-    # Fallback for all other user queries
     return f"{SEARCH_BASE_URL}{quote(str(query).strip())}"
 
 
 def scrape_laam(query):
-    """
-    Scrape LAAM product cards for a search query.
-
-    Returns a list of HTML strings compatible
-    with the existing LAAM parser.
-    """
     url = build_laam_url(query)
 
     if not url:
-        print("[LAAM] Empty search query")
         return []
 
     options = webdriver.ChromeOptions()
-
     options.add_argument("--window-size=1366,900")
     options.add_argument("--disable-notifications")
 
@@ -103,24 +91,18 @@ def scrape_laam(query):
 
     try:
         driver = webdriver.Chrome(options=options)
-
-        print(f"[LAAM] Query: {query}")
-        print(f"[LAAM] Opening: {url}")
-
         driver.get(url)
 
         WebDriverWait(driver, 30).until(
             EC.presence_of_element_located(
-                (By.CSS_SELECTOR, ".product_card")
+                (By.CSS_SELECTOR, CARD_SELECTOR)
             )
         )
 
         cards = driver.find_elements(
             By.CSS_SELECTOR,
-            ".product_card"
+            CARD_SELECTOR
         )
-
-        print(f"[LAAM] Found {len(cards)} cards")
 
         for card in cards:
             try:
@@ -137,17 +119,8 @@ def scrape_laam(query):
             except Exception:
                 continue
 
-        print(
-            f"[LAAM] Collected {len(products_html)} cards"
-        )
-
     except TimeoutException:
-        print(
-            "[LAAM] Timeout waiting for product cards"
-        )
-
-    except Exception as error:
-        print(f"[LAAM] Error: {error}")
+        return []
 
     finally:
         if driver:

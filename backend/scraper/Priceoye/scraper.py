@@ -1,14 +1,19 @@
+
+from urllib.parse import quote_plus
+
 from selenium import webdriver
 from selenium.webdriver.common.by import By
-from urllib.parse import quote_plus
-import time
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.common.exceptions import TimeoutException
+
+
+BASE_URL = "https://priceoye.pk"
+CARD_SELECTOR = ".productBox"
 
 
 def scrape_priceoye(query):
-
-    search_query = quote_plus(query)
-
-    url = f"https://priceoye.pk/search?q={search_query}"
+    search_query = quote_plus(query.strip())
+    url = f"{BASE_URL}/search?q={search_query}"
 
     options = webdriver.ChromeOptions()
 
@@ -23,35 +28,26 @@ def scrape_priceoye(query):
     try:
         driver.get(url)
 
-        time.sleep(3)  # Wait for the page to load
-
-        print(f"Opened PriceOye search: {query}")
+        try:
+            WebDriverWait(driver, 15).until(
+                lambda d: d.find_elements(
+                    By.CSS_SELECTOR,
+                    CARD_SELECTOR
+                )
+            )
+        except TimeoutException:
+            return []
 
         elements = driver.find_elements(
             By.CSS_SELECTOR,
-            ".productBox"
+            CARD_SELECTOR
         )
 
-        print(f"Found {len(elements)} PriceOye products")
-
-        products_html = []
-
-        for index, element in enumerate(elements):
-
-            # Scroll product into view
-            # driver.execute_script(
-            #     "arguments[0].scrollIntoView({block: 'center'});",
-            #     element
-            # )
-
-
-            html = element.get_attribute("outerHTML")
-
-            products_html.append(html)
-
-            print(f"Processed PriceOye product {index + 1}")
-
-        return products_html
+        return [
+            element.get_attribute("outerHTML")
+            for element in elements
+            if element.get_attribute("outerHTML")
+        ]
 
     finally:
         driver.quit()

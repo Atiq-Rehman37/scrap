@@ -1,14 +1,12 @@
 
 import re
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 
 
 BASE_URL = "https://www.joom.com"
-
-# Temporary test rate; replace with a live rate later.
 USD_TO_PKR = Decimal("280")
 
 
@@ -20,7 +18,10 @@ def convert_price_to_pkr(text):
     if not text:
         return None
 
-    match = re.search(r"\$\s*([\d,]+(?:\.\d+)?)", text)
+    match = re.search(
+        r"\$\s*([\d,]+(?:\.\d+)?)",
+        text
+    )
 
     if not match:
         return None
@@ -47,7 +48,10 @@ def parse_count(text):
     if not match:
         return None
 
-    number = Decimal(match.group(1).replace(",", ""))
+    number = Decimal(
+        match.group(1).replace(",", "")
+    )
+
     suffix = match.group(2).lower()
 
     if suffix == "k":
@@ -63,12 +67,12 @@ def parse_joom_card(card):
         card.select_one('h2[class*="productName___"]')
     )
 
-    price_element = card.select_one(
-        '[class*="pricesRegularValue___"]'
-    )
-
     price = convert_price_to_pkr(
-        get_text(price_element)
+        get_text(
+            card.select_one(
+                '[class*="pricesRegularValue___"]'
+            )
+        )
     )
 
     image = card.select_one(
@@ -106,7 +110,6 @@ def parse_joom_card(card):
         if not badge_title:
             continue
 
-        # Extract rating and reviews count
         if badge_subtitle:
             try:
                 value = float(badge_title)
@@ -121,7 +124,6 @@ def parse_joom_card(card):
             except ValueError:
                 pass
 
-        # Extract brand from Joom brand badge
         brand_icon = badge.select_one(
             'img[src*="iconBadge/brand"]'
         )
@@ -129,8 +131,6 @@ def parse_joom_card(card):
         if brand_icon:
             brand = badge_title
 
-    # NEW: Fallback brand extraction from title
-    # Use first two words if no brand badge exists.
     if not brand and title:
         brand = " ".join(title.split()[:2])
 
@@ -178,8 +178,7 @@ def parse_joom_products(html_cards):
                 seen_urls.add(url)
                 products.append(product)
 
-            except Exception as error:
-                print("[JOOM] Parser error:", error)
+            except (ValueError, TypeError, InvalidOperation):
+                continue
 
-    print("[JOOM] Parsed:", len(products))
     return products

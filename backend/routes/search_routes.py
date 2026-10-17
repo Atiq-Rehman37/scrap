@@ -1,3 +1,4 @@
+
 from fastapi import APIRouter
 
 from controllers.search_controller import search_product_controller
@@ -9,15 +10,11 @@ router = APIRouter()
 
 @router.get("/search")
 def search_product(q: str):
-
-    result = search_product_controller(q)
-
-    return result
+    return search_product_controller(q)
 
 
 @router.get("/products")
 def get_products():
-
     products = get_all_products()
 
     return {

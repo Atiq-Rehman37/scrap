@@ -1,9 +1,15 @@
+
 from fastapi import FastAPI
-from routes.search_routes import router as search_router
 from fastapi.middleware.cors import CORSMiddleware
 
+from routes.search_routes import router as search_router
 
-app = FastAPI()
+
+app = FastAPI(
+    title="PriceWise API",
+    description="AI-Based Price Comparison and Smart Seller Recommendation API",
+    version="1.0.0"
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -16,7 +22,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-
 app.include_router(
     search_router,
     prefix="/api"
@@ -25,7 +30,7 @@ app.include_router(
 
 @app.get("/")
 def home():
-
     return {
-        "message": "Price Comparison API is running"
+        "message": "PriceWise API is running",
+        "status": "success"
     }

@@ -20,8 +20,6 @@ def scrape_joom(query="chargers"):
 
     try:
         url = f"{BASE_URL}/search/q.{quote(query.strip())}"
-        print("[JOOM] Opening:", url)
-
         driver.get(url)
 
         try:
@@ -32,7 +30,6 @@ def scrape_joom(query="chargers"):
                 )
             )
         except TimeoutException:
-            print("[JOOM] No product cards found")
             return []
 
         for _ in range(5):
@@ -46,19 +43,10 @@ def scrape_joom(query="chargers"):
             CARD_SELECTOR
         )
 
-        html_cards = [
+        return [
             element.get_attribute("outerHTML")
             for element in elements
         ]
 
-        print("[JOOM] HTML cards:", len(html_cards))
-
-        return html_cards
-
     finally:
         driver.quit()
-
-
-if __name__ == "__main__":
-    cards = scrape_joom("chargers")
-    print("[JOOM] Collected:", len(cards))

@@ -7,8 +7,6 @@ from bs4 import BeautifulSoup
 
 
 BASE_URL = "https://www.nordstrom.com"
-
-# USD to PKR reference rate (update periodically)
 USD_TO_PKR = Decimal("276.417")
 
 
@@ -16,8 +14,6 @@ def convert_price_to_pkr(price_text):
     if not price_text:
         return None
 
-    # Take the first USD price in a range
-    # Example: "$150 – $170" -> 150
     match = re.search(
         r"\$\s*([\d,]+(?:\.\d{1,2})?)",
         price_text
@@ -43,7 +39,6 @@ def convert_price_to_pkr(price_text):
 def parse_product(html_content):
     soup = BeautifulSoup(html_content, "html.parser")
 
-    # Title, brand and URL
     title_element = soup.select_one("h3.kUekI a")
 
     title = None
@@ -61,10 +56,10 @@ def parse_product(html_content):
             brand = " ".join(title.split()[:2])
 
         href = title_element.get("href")
+
         if href:
             product_url = urljoin(BASE_URL, href)
 
-    # Image
     image_element = soup.select_one("div.EIYyb img")
     image_url = None
 
@@ -73,10 +68,10 @@ def parse_product(html_content):
             image_element.get("src")
             or image_element.get("data-src")
         )
+
         if src:
             image_url = urljoin(BASE_URL, src)
 
-    # Price: first USD amount, converted to PKR
     price_element = soup.select_one("span.RiDQN")
 
     if not price_element:
@@ -84,12 +79,12 @@ def parse_product(html_content):
 
     price_text = (
         price_element.get_text(" ", strip=True)
-        if price_element else None
+        if price_element
+        else None
     )
 
     price = convert_price_to_pkr(price_text)
 
-    # Rating
     rating = None
     rating_element = soup.select_one("span.W54DQ")
 
@@ -101,7 +96,6 @@ def parse_product(html_content):
         except ValueError:
             pass
 
-    # Reviews
     reviews_count = None
     reviews_element = soup.select_one("span.WiVKb")
 
@@ -116,9 +110,6 @@ def parse_product(html_content):
                 match.group().replace(",", "")
             )
 
-    # No availability status in the supplied card
-    availability = "available"
-
     return {
         "store": "Nordstrom",
         "title": title,
@@ -128,7 +119,7 @@ def parse_product(html_content):
         "reviews_count": reviews_count,
         "product_url": product_url,
         "image_url": image_url,
-        "availability": availability
+        "availability": "available"
     }
 
 
@@ -154,8 +145,7 @@ def parse_nordstrom_products(html_cards):
             seen_urls.add(product["product_url"])
             products.append(product)
 
-        except Exception as error:
-            print("[NORDSTROM] Parser error:", error)
+        except Exception:
+            continue
 
-    print(f"[NORDSTROM] Parsed {len(products)} products")
     return products

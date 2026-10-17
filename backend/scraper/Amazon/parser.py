@@ -1,40 +1,31 @@
+
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin
 import re
 
 
-BASE_URL = "https://www.amazon.com"
+BASE_URL = "https://www.amazon.sg"
+USD_TO_PKR = 277.27
 
 
 def parse_product(html_content):
-
     soup = BeautifulSoup(html_content, "html.parser")
-
-    # Title
-    title = None
 
     title_elements = soup.select("h2 span")
 
-    if title_elements:
-     title_parts = [
+    title = " ".join(
         element.get_text(" ", strip=True)
         for element in title_elements
-    ]
+    ) or None
 
-     title = " ".join(title_parts)
-
-    # Brand
     brand = " ".join(title.split()[:2]) if title else None
 
-    # Product Link
     link_element = soup.select_one(
         '[data-cy="title-recipe"] a[href*="/dp/"]'
     )
 
     if not link_element:
-        link_element = soup.select_one(
-            'a[href*="/dp/"]'
-        )
+        link_element = soup.select_one('a[href*="/dp/"]')
 
     product_link = (
         urljoin(BASE_URL, link_element["href"])
@@ -42,21 +33,17 @@ def parse_product(html_content):
         else None
     )
 
-    # Price
     price_parent = soup.select_one(
         "div.a-row.a-size-base.a-color-secondary"
     )
 
-    price_element = None
-
-    if price_parent:
-
-        price_element = price_parent.select_one(
-            "span.a-color-base"
-        )
+    price_element = (
+        price_parent.select_one("span.a-color-base")
+        if price_parent
+        else None
+    )
 
     if not price_element:
-
         price_element = soup.select_one(
             "span.a-price span.a-offscreen"
         )
@@ -66,22 +53,14 @@ def parse_product(html_content):
         if price_element
         else None
     )
-    # Convert USD to PKR
+
     if price:
+        price_number = re.sub(r"[^0-9.]", "", price)
 
-     price_number = re.sub(
-        r"[^0-9.]",
-        "",
-        price
-     )
+        if price_number:
+            price = f"PKR {round(float(price_number) * USD_TO_PKR, 2)}"
 
-     if price_number:
-        price = f"PKR {round(float(price_number) * 277.27, 2)}"
-
-    # Product Image
-    image_element = soup.select_one(
-        "img.s-image"
-    )
+    image_element = soup.select_one("img.s-image")
 
     product_image = (
         image_element.get("src")
@@ -89,29 +68,18 @@ def parse_product(html_content):
         else None
     )
 
-    # Rating
     rating = None
-
-    rating_element = soup.select_one(
-        "span.a-icon-alt"
-    )
+    rating_element = soup.select_one("span.a-icon-alt")
 
     if rating_element:
-
-        rating_text = rating_element.get_text(
-            " ",
-            strip=True
-        )
-
         rating_match = re.search(
             r"\d+(?:\.\d+)?",
-            rating_text
+            rating_element.get_text(" ", strip=True)
         )
 
         if rating_match:
             rating = rating_match.group()
 
-    # Reviews
     reviews = None
 
     review_element = soup.select_one(
@@ -119,38 +87,12 @@ def parse_product(html_content):
     )
 
     if not review_element:
-
-        review_element = soup.select_one(
-            "span.a-size-mini"
-        )
+        review_element = soup.select_one("span.a-size-mini")
 
     if review_element:
+        reviews = review_element.get_text(" ", strip=True)
 
-        reviews = review_element.get_text(
-            " ",
-            strip=True
-        )
-
-    # Availability / Offers
-    # Availability
-    availability = None
-
-    availability_parent = soup.select_one( '[data-cy="secondary-offer-recipe"]')
-
-    if availability_parent:
-     first_span = availability_parent.find("span")
-
-     if first_span:
-        availability = first_span.get_text(
-            " ",
-            strip=True
-        )
-
-    if availability is None:
-      availability = "Available"
-
-    # Product
-    product = {
+    return {
         "store": "Amazon",
         "title": title,
         "brand": brand,
@@ -159,7 +101,5 @@ def parse_product(html_content):
         "reviews_count": reviews,
         "product_url": product_link,
         "image_url": product_image,
-        "availability": availability,
+        "availability": "available"
     }
-
-    return product

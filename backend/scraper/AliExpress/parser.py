@@ -1,7 +1,8 @@
 
-from bs4 import BeautifulSoup
-from urllib.parse import urljoin, urlsplit, urlunsplit
 import re
+from urllib.parse import urljoin, urlsplit, urlunsplit
+
+from bs4 import BeautifulSoup
 
 
 BASE_URL = "https://www.aliexpress.com"
@@ -10,28 +11,35 @@ BASE_URL = "https://www.aliexpress.com"
 def parse_product(html_content):
     soup = BeautifulSoup(html_content, "html.parser")
 
-    # Title
     title_element = soup.select_one('h3[class*="titleText"]')
     title = (
         title_element.get_text(" ", strip=True)
         if title_element else None
     )
 
-    # Brand: first two words
     brand = " ".join(title.split()[:2]) if title else None
 
-    # Product URL
     link_element = soup.select_one('a[href*="/item/"]')
     product_link = None
+
+    if not link_element and soup.name == "a":
+        link_element = soup
+
+    if not link_element:
+        link_element = soup.select_one("a.search-card-item")
 
     if link_element and link_element.get("href"):
         url = urljoin(BASE_URL, link_element["href"])
         parts = urlsplit(url)
+
         product_link = urlunsplit((
-            parts.scheme, parts.netloc, parts.path, "", ""
+            parts.scheme,
+            parts.netloc,
+            parts.path,
+            "",
+            ""
         ))
 
-    # Price
     price_element = soup.select_one('[class*="us--price--"]')
     price = None
 
@@ -41,8 +49,10 @@ def parse_product(html_content):
             or price_element.get_text("", strip=True)
         )
 
-    # Image
-    image_element = soup.select_one('img[class*="images--item--"]')
+    image_element = soup.select_one(
+        'img[class*="images--item--"]'
+    )
+
     product_image = None
 
     if image_element:
@@ -50,10 +60,10 @@ def parse_product(html_content):
             image_element.get("src")
             or image_element.get("data-src")
         )
+
         if image_src:
             product_image = urljoin(BASE_URL, image_src)
 
-    # Rating
     rating = None
 
     rating_element = (
@@ -64,12 +74,14 @@ def parse_product(html_content):
 
     if rating_element:
         rating_text = rating_element.get_text(" ", strip=True)
-        match = re.search(r"\b[0-5](?:\.\d+)?\b", rating_text)
+        match = re.search(
+            r"\b[0-5](?:\.\d+)?\b",
+            rating_text
+        )
 
         if match:
             rating = float(match.group())
 
-    # Reviews: AliExpress sold count
     reviews = None
 
     sold_element = (
@@ -88,20 +100,23 @@ def parse_product(html_content):
         )
 
         if match:
-            value = match.group(1).replace(",", "").replace(" ", "")
+            value = (
+                match.group(1)
+                .replace(",", "")
+                .replace(" ", "")
+            )
+
             multiplier = 1
 
             if value.lower().endswith("k"):
                 multiplier = 1000
                 value = value[:-1]
+
             elif value.lower().endswith("m"):
                 multiplier = 1000000
                 value = value[:-1]
 
             reviews = int(float(value) * multiplier)
-
-    # Availability: requested default
-    availability = "Available"
 
     return {
         "store": "AliExpress",
@@ -112,7 +127,7 @@ def parse_product(html_content):
         "reviews_count": reviews,
         "product_url": product_link,
         "image_url": product_image,
-        "availability": availability,
+        "availability": "available"
     }
 
 
@@ -132,14 +147,15 @@ def parse_aliexpress_products(html_cards):
             ]):
                 continue
 
-            if product["product_url"] in seen_urls:
+            url = product["product_url"]
+
+            if url in seen_urls:
                 continue
 
-            seen_urls.add(product["product_url"])
+            seen_urls.add(url)
             products.append(product)
 
-        except Exception as error:
-            print("[ALIEXPRESS] Parser error:", error)
+        except Exception:
+            continue
 
-    print(f"[ALIEXPRESS] Parsed {len(products)} products")
     return products

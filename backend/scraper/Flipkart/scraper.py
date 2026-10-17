@@ -21,26 +21,23 @@ def scrape_flipkart(query):
     driver = webdriver.Chrome(options=options)
 
     try:
-        url = (
-            f"{BASE_URL}/search?q={quote_plus(query.strip())}"
-        )
-
-        print("[FLIPKART] Opening:", url)
+        url = f"{BASE_URL}/search?q={quote_plus(query.strip())}"
         driver.get(url)
 
         try:
             WebDriverWait(driver, 30).until(
                 lambda d: (
                     d.find_elements(
-                        By.CSS_SELECTOR, LAPTOP_SELECTOR
+                        By.CSS_SELECTOR,
+                        LAPTOP_SELECTOR
                     )
                     or d.find_elements(
-                        By.CSS_SELECTOR, "a.atJtCj"
+                        By.CSS_SELECTOR,
+                        "a.atJtCj"
                     )
                 )
             )
         except TimeoutException:
-            print("[FLIPKART] No supported product layout found")
             return []
 
         for _ in range(4):
@@ -50,31 +47,27 @@ def scrape_flipkart(query):
             time.sleep(2)
 
         laptop_cards = driver.find_elements(
-            By.CSS_SELECTOR, LAPTOP_SELECTOR
+            By.CSS_SELECTOR,
+            LAPTOP_SELECTOR
         )
 
         if laptop_cards:
-            html_cards = [
+            return [
                 element.get_attribute("outerHTML")
                 for element in laptop_cards
             ]
 
-            print(
-                "[FLIPKART] Laptop cards:",
-                len(html_cards)
-            )
-
-            return html_cards
-
         containers = driver.find_elements(
-            By.CSS_SELECTOR, CLOTHING_CONTAINER
+            By.CSS_SELECTOR,
+            CLOTHING_CONTAINER
         )
 
         html_containers = []
 
         for container in containers:
             if not container.find_elements(
-                By.CSS_SELECTOR, "a.atJtCj"
+                By.CSS_SELECTOR,
+                "a.atJtCj"
             ):
                 continue
 
@@ -83,17 +76,7 @@ def scrape_flipkart(query):
             if html:
                 html_containers.append(html)
 
-        print(
-            "[FLIPKART] Clothing containers:",
-            len(html_containers)
-        )
-
         return html_containers
 
     finally:
         driver.quit()
-
-
-if __name__ == "__main__":
-    cards = scrape_flipkart("men shirts")
-    print("[FLIPKART] HTML elements:", len(cards))
