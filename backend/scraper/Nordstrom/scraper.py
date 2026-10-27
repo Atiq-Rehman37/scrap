@@ -9,6 +9,7 @@ from selenium.common.exceptions import TimeoutException
 
 
 CARD_SELECTOR = ".IZSr3.oDseh.pKJIK.Rar3z"
+BASE_URL = "https://www.nordstrom.com"
 
 
 def scrape_nordstrom(query):
@@ -18,11 +19,7 @@ def scrape_nordstrom(query):
     driver = webdriver.Chrome(options=options)
 
     try:
-        url = (
-            "https://www.nordstrom.com/sr?keyword="
-            + quote_plus(query)
-        )
-
+        url = f"{BASE_URL}/sr?keyword={quote_plus(query.strip())}"
         driver.get(url)
 
         try:
@@ -49,8 +46,9 @@ def scrape_nordstrom(query):
         )
 
         return [
-            element.get_attribute("outerHTML")
+            html
             for element in elements
+            if (html := element.get_attribute("outerHTML"))
         ]
 
     finally:

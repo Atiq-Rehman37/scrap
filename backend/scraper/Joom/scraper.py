@@ -12,14 +12,19 @@ BASE_URL = "https://www.joom.com/en"
 CARD_SELECTOR = 'a[class*="productInner___"]'
 
 
-def scrape_joom(query="chargers"):
+def scrape_joom(query):
+    query = str(query or "").strip()
+
+    if not query:
+        return []
+
     options = webdriver.ChromeOptions()
     options.add_argument("--window-size=1400,900")
 
     driver = webdriver.Chrome(options=options)
 
     try:
-        url = f"{BASE_URL}/search/q.{quote(query.strip())}"
+        url = f"{BASE_URL}/search/q.{quote(query, safe='')}"
         driver.get(url)
 
         try:
@@ -43,10 +48,15 @@ def scrape_joom(query="chargers"):
             CARD_SELECTOR
         )
 
-        return [
-            element.get_attribute("outerHTML")
-            for element in elements
-        ]
+        html_cards = []
+
+        for element in elements:
+            html = element.get_attribute("outerHTML")
+
+            if html:
+                html_cards.append(html)
+
+        return html_cards
 
     finally:
         driver.quit()

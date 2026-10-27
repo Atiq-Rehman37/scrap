@@ -1,58 +1,62 @@
 {
     "Accessory": {
-        "median_price": 7647.11,
-        "max_reviews_log": 6.902742737158593
+        "median_price": 7541.74,
+        "max_reviews_log": 10.65492722584759
     },
     "Charger / Power Bank": {
-        "median_price": 6221.94,
-        "max_reviews_log": 6.71295620067707
+        "median_price": 6199.76,
+        "max_reviews_log": 9.287949351303165
     },
     "Clothing": {
-        "median_price": 499.0,
-        "max_reviews_log": 7.614312146452
+        "median_price": 4193.0,
+        "max_reviews_log": 12.036475785297062
     },
     "Desktop PC": {
-        "median_price": 306960.07,
+        "median_price": 130721.71,
         "max_reviews_log": 6.693323668269949
     },
     "Headphones": {
-        "median_price": 14770.17,
-        "max_reviews_log": 8.734077192559303
+        "median_price": 13841.32,
+        "max_reviews_log": 8.734560089952993
     },
     "Keyboard": {
-        "median_price": 23168.68,
+        "median_price": 16999.425,
         "max_reviews_log": 6.858565034791365
     },
     "Laptop": {
-        "median_price": 195095.49,
-        "max_reviews_log": 7.278628942320682
+        "median_price": 94022.26,
+        "max_reviews_log": 7.280008252884188
     },
     "Mobile Phone": {
-        "median_price": 72849.92,
-        "max_reviews_log": 6.723832440821209
+        "median_price": 67999.0,
+        "max_reviews_log": 8.434028950155469
     },
     "Monitor": {
-        "median_price": 29220.34,
+        "median_price": 30600.0,
         "max_reviews_log": 6.839476438228843
     },
     "Mouse": {
-        "median_price": 9180.41,
+        "median_price": 8440.1,
         "max_reviews_log": 7.773594467360194
     },
     "Other": {
-        "median_price": 26864.69,
-        "max_reviews_log": 7.410347097821024
+        "median_price": 16706.8,
+        "max_reviews_log": 11.399767965010177
     },
     "Smartwatch": {
-        "median_price": 26269.945,
-        "max_reviews_log": 7.405495663199472
+        "median_price": 22111.0,
+        "max_reviews_log": 9.6678285081515
     },
     "Speaker": {
-        "median_price": 20714.84,
-        "max_reviews_log": 7.329093736246592
+        "median_price": 10988.21,
+        "max_reviews_log": 11.94081068679887
+    },
+    "Storage Device": {
+        "median_price": 331373.7,
+        "max_reviews_log": 10.184937747111391
     },
     "Tablet": {
-        "median_price": 87517.5,
-        "max_reviews_log": 6.821107472256465
+        "median_price": 89010.6,
+        "max_reviews_log": 7.8636512654486515
     }
 }

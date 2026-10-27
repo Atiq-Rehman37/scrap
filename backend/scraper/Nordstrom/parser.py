@@ -26,10 +26,8 @@ def convert_price_to_pkr(price_text):
         match.group(1).replace(",", "")
     )
 
-    pkr_price = usd_price * USD_TO_PKR
-
     return int(
-        pkr_price.quantize(
+        (usd_price * USD_TO_PKR).quantize(
             Decimal("1"),
             rounding=ROUND_HALF_UP
         )
@@ -72,15 +70,14 @@ def parse_product(html_content):
         if src:
             image_url = urljoin(BASE_URL, src)
 
-    price_element = soup.select_one("span.RiDQN")
-
-    if not price_element:
-        price_element = soup.select_one("span.aLjFr")
+    price_element = (
+        soup.select_one("span.RiDQN")
+        or soup.select_one("span.aLjFr")
+    )
 
     price_text = (
         price_element.get_text(" ", strip=True)
-        if price_element
-        else None
+        if price_element else None
     )
 
     price = convert_price_to_pkr(price_text)
@@ -139,10 +136,12 @@ def parse_nordstrom_products(html_cards):
             ]):
                 continue
 
-            if product["product_url"] in seen_urls:
+            url = product["product_url"]
+
+            if url in seen_urls:
                 continue
 
-            seen_urls.add(product["product_url"])
+            seen_urls.add(url)
             products.append(product)
 
         except Exception:

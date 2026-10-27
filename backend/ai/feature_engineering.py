@@ -1,4 +1,5 @@
 import pandas as pd
+import re
 
 from ai.preprocessing import load_data, preprocess_data
 
@@ -34,6 +35,43 @@ def detect_product_type(title):
     """
 
     title = str(title).lower().strip()
+
+    # Identify the item being sold before checking compatible devices.
+    # Word boundaries prevent matches inside unrelated words.
+    def has(pattern):
+        return re.search(pattern, title, flags=re.IGNORECASE) is not None
+
+    # Specific accessory names must take priority over generic device names.
+    early_accessories = [
+        r"\b(?:ink|toner)\s+cartridge(?:s)?\b",
+        r"\b(?:laptop|notebook)\s+(?:shoulder\s+bag|tote|backpack|bag|sleeve|cooling\s+fan)\b",
+        r"\b(?:cooling\s+fan|replacement\s+cooling\s+fan|cooler\s+fan)\b",
+        r"\b(?:hard\s+shell\s+case|mcover\s+(?:case|hard\s+shell))\b",
+        r"\b(?:backpack|tote\s+backpack)\b",
+        r"\b(?:usb\s+wifi\s+adapter|network\s+adapter|wifi\s+6\s+pcie\s+card)\b",
+        r"\b(?:phone\s+ring\s+holder|phone\s+grip|mobile\s+phone\s+video\s+rig)\b",
+        r"\b(?:laptop|notebook)\s+(?:cooling\s+pad|cooler|cooling\s+stand|fan\s+stand)\b",
+        r"\b(?:cooling\s+pad|laptop\s+cooler)\b",
+        r"\b(?:keyboard|keypad)\s+(?:cover|skin|protector)\b",
+        r"\b(?:usb[- ]?c|type[- ]?c|otg|usb)\s+(?:adapter|adaptor|hub|converter|dongle)\b",
+        r"\b(?:wifi|wi[- ]?fi|wireless|network|bluetooth)\s+(?:adapter|adaptor|dongle|antenna|card)\b",
+        r"\b(?:pcie|pci[- ]?e)\s+(?:wifi|wi[- ]?fi|network)\s+card\b",
+        r"\b(?:phone|mobile|smartphone|iphone|magsafe)\s+(?:ring\s+holder|grip|holder|stand|stabilizer|stabiliser|rig)\b",
+        r"\b(?:ring\s+holder|finger\s+holder|phone\s+grip|mobile\s+grip)\b",
+        r"\b(?:watch|smartwatch|apple\s+watch|galaxy\s+watch)\s+(?:strap|band|screen\s+protector|cover)\b",
+        r"\b(?:replacement|protective)\s+(?:strap|band|case|cover)\b",
+        r"\b(?:case|cover|protector|strap|band)\s+for\s+(?:apple\s+watch|galaxy\s+watch|smartwatch|iphone|ipad|laptop|tablet)\b",
+    ]
+    if has(r"^\s*(?:adapter|adaptor|converter|dongle)\s+usb\b") or any(has(pattern) for pattern in early_accessories):
+        return "Accessory"
+
+    # Storage components should not be compared with complete laptops.
+    storage_patterns = [
+        r"\bssd\b", r"\bnvme\b", r"\bsolid[- ]state\s+drive\b",
+        r"\bhard\s+disk\b", r"\b(?:external|internal)\s+hard\s+drive\b",
+    ]
+    if any(has(pattern) for pattern in storage_patterns):
+        return "Storage Device"
 
     # =========================================================
     # 1. HEADPHONES / EARBUDS

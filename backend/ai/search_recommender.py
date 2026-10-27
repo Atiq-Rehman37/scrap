@@ -55,8 +55,7 @@ def prepare_search_products(products):
             errors="coerce"
         )
 
-    # Only numeric fields required by the current model
-    # must be present.
+    # Remove products missing required information
     df = df.dropna(
         subset=[
             "title",
@@ -67,7 +66,7 @@ def prepare_search_products(products):
         ]
     ).copy()
 
-    # Validate values
+    # Validate numeric values
     df = df[
         (df["price"] > 0)
         & df["rating"].between(0, 5)
@@ -77,7 +76,7 @@ def prepare_search_products(products):
     if df.empty:
         return df.reset_index(drop=True)
 
-    # Normalize titles
+    # Normalize product titles
     df["title_clean"] = (
         df["title"]
         .astype(str)
@@ -85,11 +84,8 @@ def prepare_search_products(products):
         .str.strip()
     )
 
-    # Availability handling:
-    # None means unknown, not confirmed unavailable.
-    # The current XGBoost model requires a numeric flag.
-    # Unknown availability maps to 0 for compatibility,
-    # but the original availability remains unchanged.
+    # Availability handling
+    # Unknown availability remains unchanged in the original column
     df["is_available"] = (
         df["availability"]
         .astype(str)
@@ -105,12 +101,12 @@ def prepare_search_products(products):
         .astype(int)
     )
 
-    # Log-transform review counts
+    # Log-transform reviews
     df["reviews_log"] = np.log1p(
         df["reviews_count"]
     )
 
-    # Detect product categories
+    # Detect product category
     df["product_type"] = (
         df["title_clean"]
         .apply(detect_product_type)
@@ -124,7 +120,7 @@ def prepare_search_products(products):
 # =========================================================
 
 def detect_search_product_type(query):
-    """Detect product category from the search query."""
+    """Detect product category from search query."""
 
     if not query:
         return None
@@ -160,7 +156,7 @@ def find_dominant_product_type(df):
 
 
 # =========================================================
-# FILTER RELEVANT PRODUCTS
+# FILTER PRODUCT CATEGORY
 # =========================================================
 
 def filter_relevant_products(df, query=None):
@@ -185,11 +181,11 @@ def filter_relevant_products(df, query=None):
 
 
 # =========================================================
-# PRODUCT MATCHING
+# PRODUCT MATCHING AND RELEVANCE FILTERING
 # =========================================================
 
 def add_query_match_score(df, query):
-    """Calculate query relevance and model matching."""
+    """Calculate relevance and remove irrelevant products."""
 
     if df.empty:
         return df
@@ -203,6 +199,7 @@ def add_query_match_score(df, query):
 
         return df
 
+    # Match each product title against the search query
     matches = df["title"].apply(
         lambda title: match_product(query, title)
     )
@@ -215,11 +212,13 @@ def add_query_match_score(df, query):
         lambda result: result["match_type"]
     )
 
+    # Matching priority
     priority = {
         "exact_model": 3,
         "general": 2,
         "different_model": 1,
         "accessory": 0,
+        "irrelevant": 0,
     }
 
     df["match_priority"] = (
@@ -229,7 +228,15 @@ def add_query_match_score(df, query):
         .astype(int)
     )
 
-    return df
+    # Exclude accessories and irrelevant products
+    df = df[
+        ~df["match_type"].isin([
+            "accessory",
+            "irrelevant",
+        ])
+    ].copy()
+
+    return df.reset_index(drop=True)
 
 
 # =========================================================
@@ -254,28 +261,28 @@ def create_search_features(df):
 # XGBOOST RECOMMENDATION
 # =========================================================
 
-def apply_recommendation_model(df, query):
-    """Predict recommendation tiers and rank products."""
+def apply_recommendation_model(df, query=None):
+    """Predict recommendation tiers and rank relevant products."""
 
     if df.empty:
         return df
 
-    # XGBoost predictions
+    # Products have already been matched and filtered
+    # before reaching this function.
+
+    # Apply trained XGBoost model
     df = predict_recommendations(df)
 
-    # Query matching
-    df = add_query_match_score(
-        df,
-        query
-    )
-
-    # Exact product matching gets priority,
-    # followed by similarity and AI prediction.
+    # Rank products by:
+    # 1. Model matching priority
+    # 2. XGBoost predicted tier
+    # 3. Query relevance score
+    # 4. Prediction confidence
     df = df.sort_values(
         by=[
             "match_priority",
-            "query_match_score",
             "predicted_label",
+            "query_match_score",
             "prediction_confidence",
         ],
         ascending=[
@@ -357,6 +364,7 @@ def recommend_search_results(
 ):
     """Run the complete PriceWise recommendation pipeline."""
 
+    # Step 1: Prepare products
     df = prepare_search_products(products)
 
     if df.empty:
@@ -366,7 +374,7 @@ def recommend_search_results(
             "recommendations": [],
         }
 
-    # Detect category and filter products
+    # Step 2: Filter by product category
     filtered_df, target_type = filter_relevant_products(
         df,
         query=query
@@ -379,22 +387,37 @@ def recommend_search_results(
             "recommendations": [],
         }
 
-    # Generate ML features
+    # Step 3: Match products with user query
+    # Remove accessories and irrelevant products
+    filtered_df = add_query_match_score(
+        filtered_df,
+        query
+    )
+
+    if filtered_df.empty:
+        return {
+            "product_type": target_type,
+            "candidates_found": 0,
+            "recommendations": [],
+        }
+
+    # Step 4: Generate XGBoost features
     filtered_df = create_search_features(
         filtered_df
     )
 
-    # Apply XGBoost and product matching
+    # Step 5: Apply XGBoost and rank recommendations
     ranked_df = apply_recommendation_model(
         filtered_df,
         query=query
     )
 
-    # Select top recommendations
+    # Step 6: Select top recommendations
     ranked_df = ranked_df.head(
         top_n
     ).copy()
 
+    # Step 7: Return JSON response
     return {
         "product_type": target_type,
         "candidates_found": len(filtered_df),

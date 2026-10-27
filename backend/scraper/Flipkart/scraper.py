@@ -12,16 +12,22 @@ BASE_URL = "https://www.flipkart.com"
 
 LAPTOP_SELECTOR = "a.k7wcnx"
 CLOTHING_CONTAINER = ".lvJbLV.col-12-12"
+CLOTHING_LINK = "a.atJtCj"
 
 
 def scrape_flipkart(query):
+    query = str(query or "").strip()
+
+    if not query:
+        return []
+
     options = webdriver.ChromeOptions()
     options.add_argument("--window-size=1366,900")
 
     driver = webdriver.Chrome(options=options)
 
     try:
-        url = f"{BASE_URL}/search?q={quote_plus(query.strip())}"
+        url = f"{BASE_URL}/search?q={quote_plus(query)}"
         driver.get(url)
 
         try:
@@ -33,7 +39,7 @@ def scrape_flipkart(query):
                     )
                     or d.find_elements(
                         By.CSS_SELECTOR,
-                        "a.atJtCj"
+                        CLOTHING_LINK
                     )
                 )
             )
@@ -53,8 +59,9 @@ def scrape_flipkart(query):
 
         if laptop_cards:
             return [
-                element.get_attribute("outerHTML")
+                html
                 for element in laptop_cards
+                if (html := element.get_attribute("outerHTML"))
             ]
 
         containers = driver.find_elements(
@@ -67,7 +74,7 @@ def scrape_flipkart(query):
         for container in containers:
             if not container.find_elements(
                 By.CSS_SELECTOR,
-                "a.atJtCj"
+                CLOTHING_LINK
             ):
                 continue
 

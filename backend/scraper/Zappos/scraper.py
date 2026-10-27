@@ -1,4 +1,5 @@
 
+import os
 import time
 from urllib.parse import quote_plus
 
@@ -13,46 +14,89 @@ CARD_SELECTOR = "article[data-style-id]"
 
 
 def scrape_zappos(query="men shoes"):
+    query = str(query or "").strip()
+
+    if not query:
+        return []
+
     options = webdriver.ChromeOptions()
     options.add_argument("--window-size=1400,900")
+    options.add_argument("--disable-notifications")
 
-    driver = webdriver.Chrome(options=options)
+    if os.getenv("ZAPPOS_HEADLESS", "0") == "1":
+        options.add_argument("--headless=new")
+
+    driver = None
+    html_cards = []
 
     try:
-        url = f"{BASE_URL}/search?term={quote_plus(query.strip())}"
+        driver = webdriver.Chrome(options=options)
+
+        url = (
+            f"{BASE_URL}/search?"
+            f"term={quote_plus(query)}"
+        )
+
+        print(f"[ZAPPOS] URL: {url}")
+
         driver.get(url)
 
-        try:
-            WebDriverWait(driver, 30).until(
-                lambda d: len(
-                    d.find_elements(
-                        By.CSS_SELECTOR,
-                        CARD_SELECTOR
-                    )
-                ) > 0
-            )
-        except TimeoutException:
-            return []
+        WebDriverWait(driver, 30).until(
+            lambda d: len(
+                d.find_elements(
+                    By.CSS_SELECTOR,
+                    CARD_SELECTOR
+                )
+            ) > 0
+        )
+
+        previous_count = 0
 
         for _ in range(5):
             driver.execute_script(
-                "window.scrollBy(0, 900);"
+                "window.scrollTo(0, document.body.scrollHeight);"
             )
-            time.sleep(2)
+
+            time.sleep(1.5)
+
+            current_count = len(
+                driver.find_elements(
+                    By.CSS_SELECTOR,
+                    CARD_SELECTOR
+                )
+            )
+
+            if current_count == previous_count:
+                break
+
+            previous_count = current_count
 
         elements = driver.find_elements(
             By.CSS_SELECTOR,
             CARD_SELECTOR
         )
 
-        html_cards = [
-            element.get_attribute("outerHTML")
-            for element in elements
-        ]
+        for element in elements:
+            html = element.get_attribute("outerHTML")
 
-        return [
-            html for html in html_cards if html
-        ]
+            if html:
+                html_cards.append(html)
+
+        print(
+            f"[ZAPPOS] HTML cards collected: "
+            f"{len(html_cards)}"
+        )
+
+    except TimeoutException:
+        print(
+            "[ZAPPOS] Timed out waiting for product cards"
+        )
+
+    except Exception as error:
+        print(f"[ZAPPOS] Scraping error: {error}")
 
     finally:
-        driver.quit()
+        if driver:
+            driver.quit()
+
+    return html_cards

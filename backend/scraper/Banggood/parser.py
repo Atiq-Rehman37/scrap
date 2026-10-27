@@ -7,14 +7,30 @@ from bs4 import BeautifulSoup
 
 
 BASE_URL = "https://www.banggood.com"
+
+# Temporary conversion rate for testing.
+# Confirm that Banggood is displaying GBP.
 GBP_TO_PKR = Decimal("375")
 
+
+# ==========================================
+# PRODUCT URL
+# ==========================================
 
 def clean_product_url(url):
     if not url:
         return None
 
     parts = urlsplit(urljoin(BASE_URL, url))
+
+    if parts.scheme not in ("http", "https"):
+        return None
+
+    if parts.hostname not in (
+        "banggood.com",
+        "www.banggood.com"
+    ):
+        return None
 
     return urlunsplit((
         parts.scheme,
@@ -25,34 +41,69 @@ def clean_product_url(url):
     ))
 
 
+# ==========================================
+# BRAND EXTRACTION
+# ==========================================
+
+KNOWN_BRANDS = [
+    "DT NO.I",
+    "BlitzWolf",
+    "MACHENIKE",
+    "LINWEAR",
+    "SENBONO",
+    "LOKMAT",
+    "Zeblaze",
+    "HAYLOU",
+    "Xiaomi",
+    "Lenovo",
+    "ASUS",
+    "Acer",
+    "Dell",
+    "Baseus",
+    "UGREEN",
+    "Teclast",
+    "CHUWI",
+    "Ninkear",
+    "INCERUN",
+    "HP",
+]
+
+
 def extract_brand(title):
-    known_brands = [
-        "INCERUN",
-        "Xiaomi",
-        "Lenovo",
-        "ASUS",
-        "HP",
-        "Acer",
-        "Dell",
-        "BlitzWolf",
-        "Baseus",
-        "UGREEN",
-        "Teclast",
-        "CHUWI",
-        "MACHENIKE",
-        "Ninkear"
-    ]
+    if not title:
+        return None
 
-    title_words = set(
-        re.findall(r"[a-z0-9]+", title.lower())
-    )
+    normalized_title = re.sub(
+        r"\s+",
+        " ",
+        title
+    ).strip()
 
-    for brand in known_brands:
-        if brand.lower() in title_words:
+    for brand in sorted(
+        KNOWN_BRANDS,
+        key=len,
+        reverse=True
+    ):
+        pattern = (
+            r"(?<![a-zA-Z0-9])"
+            + re.escape(brand)
+            + r"(?![a-zA-Z0-9])"
+        )
+
+        if re.search(
+            pattern,
+            normalized_title,
+            re.IGNORECASE
+        ):
             return brand
 
+    # Do not assume model numbers are brands.
     return None
 
+
+# ==========================================
+# PRICE CONVERSION
+# ==========================================
 
 def convert_gbp_to_pkr(price_gbp):
     converted = (
@@ -65,8 +116,13 @@ def convert_gbp_to_pkr(price_gbp):
     return float(converted)
 
 
+# ==========================================
+# SINGLE PRODUCT PARSER
+# ==========================================
+
 def parse_banggood_card(card):
     title_tag = card.select_one("a.title")
+
     price_tag = card.select_one(
         "span.price-box span.price"
     )
@@ -74,14 +130,21 @@ def parse_banggood_card(card):
     if not title_tag or not price_tag:
         return None
 
-    title = title_tag.get_text(" ", strip=True)
+    title = title_tag.get_text(
+        " ",
+        strip=True
+    )
+
     brand = extract_brand(title)
 
     product_url = clean_product_url(
         title_tag.get("href")
     )
 
-    price_text = price_tag.get_text(" ", strip=True)
+    price_text = price_tag.get_text(
+        " ",
+        strip=True
+    )
 
     if "£" not in price_text:
         return None
@@ -99,13 +162,22 @@ def parse_banggood_card(card):
             price_match.group().replace(",", "")
         )
 
-        price = convert_gbp_to_pkr(price_gbp)
+        price = convert_gbp_to_pkr(
+            price_gbp
+        )
 
     except InvalidOperation:
         return None
 
+    # ======================================
+    # RATING
+    # ======================================
+
     rating = None
-    rating_tag = card.select_one("span.review-text")
+
+    rating_tag = card.select_one(
+        "span.review-text"
+    )
 
     if rating_tag:
         try:
@@ -119,8 +191,15 @@ def parse_banggood_card(card):
         except ValueError:
             pass
 
+    # ======================================
+    # REVIEWS COUNT
+    # ======================================
+
     reviews_count = 0
-    review_tag = card.select_one("a.review")
+
+    review_tag = card.select_one(
+        "a.review"
+    )
 
     if review_tag:
         review_text = review_tag.get_text(
@@ -139,8 +218,15 @@ def parse_banggood_card(card):
                 review_match.group(1).replace(",", "")
             )
 
+    # ======================================
+    # IMAGE
+    # ======================================
+
     image_url = None
-    image_tag = card.select_one("span.img img")
+
+    image_tag = card.select_one(
+        "span.img img"
+    )
 
     if image_tag:
         image_src = (
@@ -149,7 +235,10 @@ def parse_banggood_card(card):
         )
 
         if image_src:
-            image_url = urljoin(BASE_URL, image_src)
+            image_url = urljoin(
+                BASE_URL,
+                image_src
+            )
 
     return {
         "store": "Banggood",
@@ -164,6 +253,10 @@ def parse_banggood_card(card):
     }
 
 
+# ==========================================
+# MULTIPLE PRODUCT PARSER
+# ==========================================
+
 def parse_banggood(html_cards):
     products = []
     seen_urls = set()
@@ -172,12 +265,18 @@ def parse_banggood(html_cards):
         if not html:
             continue
 
-        soup = BeautifulSoup(html, "html.parser")
+        soup = BeautifulSoup(
+            html,
+            "html.parser"
+        )
+
         cards = soup.select("div.p-wrap")
 
         for card in cards:
             try:
-                product = parse_banggood_card(card)
+                product = parse_banggood_card(
+                    card
+                )
 
                 if not product:
                     continue
@@ -190,7 +289,13 @@ def parse_banggood(html_cards):
                 seen_urls.add(url)
                 products.append(product)
 
-            except (ValueError, TypeError, InvalidOperation):
-                continue
+            except (
+                ValueError,
+                TypeError,
+                InvalidOperation
+            ) as error:
+                print(
+                    f"[BANGGOOD PARSER] Error: {error}"
+                )
 
     return products
