@@ -10,6 +10,7 @@ from ai.reference_stats import (
     load_reference_stats,
     create_features_with_reference_stats,
 )
+from ai.product_reliability import assess_product_reliability
 
 from matching.product_matcher import match_product
 
@@ -48,14 +49,12 @@ def prepare_search_products(products):
             f"Missing product columns: {missing_columns}"
         )
 
-    # Convert numeric columns
     for col in ("price", "rating", "reviews_count"):
         df[col] = pd.to_numeric(
             df[col],
             errors="coerce"
         )
 
-    # Remove products missing required information
     df = df.dropna(
         subset=[
             "title",
@@ -66,7 +65,6 @@ def prepare_search_products(products):
         ]
     ).copy()
 
-    # Validate numeric values
     df = df[
         (df["price"] > 0)
         & df["rating"].between(0, 5)
@@ -76,7 +74,6 @@ def prepare_search_products(products):
     if df.empty:
         return df.reset_index(drop=True)
 
-    # Normalize product titles
     df["title_clean"] = (
         df["title"]
         .astype(str)
@@ -84,8 +81,6 @@ def prepare_search_products(products):
         .str.strip()
     )
 
-    # Availability handling
-    # Unknown availability remains unchanged in the original column
     df["is_available"] = (
         df["availability"]
         .astype(str)
@@ -101,12 +96,10 @@ def prepare_search_products(products):
         .astype(int)
     )
 
-    # Log-transform reviews
     df["reviews_log"] = np.log1p(
         df["reviews_count"]
     )
 
-    # Detect product category
     df["product_type"] = (
         df["title_clean"]
         .apply(detect_product_type)
@@ -199,7 +192,6 @@ def add_query_match_score(df, query):
 
         return df
 
-    # Match each product title against the search query
     matches = df["title"].apply(
         lambda title: match_product(query, title)
     )
@@ -212,7 +204,6 @@ def add_query_match_score(df, query):
         lambda result: result["match_type"]
     )
 
-    # Matching priority
     priority = {
         "exact_model": 3,
         "general": 2,
@@ -228,7 +219,6 @@ def add_query_match_score(df, query):
         .astype(int)
     )
 
-    # Exclude accessories and irrelevant products
     df = df[
         ~df["match_type"].isin([
             "accessory",
@@ -267,17 +257,8 @@ def apply_recommendation_model(df, query=None):
     if df.empty:
         return df
 
-    # Products have already been matched and filtered
-    # before reaching this function.
-
-    # Apply trained XGBoost model
     df = predict_recommendations(df)
 
-    # Rank products by:
-    # 1. Model matching priority
-    # 2. XGBoost predicted tier
-    # 3. Query relevance score
-    # 4. Prediction confidence
     df = df.sort_values(
         by=[
             "match_priority",
@@ -292,6 +273,43 @@ def apply_recommendation_model(df, query=None):
             False,
         ],
     ).reset_index(drop=True)
+
+    return df
+
+
+# =========================================================
+# PRODUCT RELIABILITY
+# =========================================================
+
+def add_product_reliability(df):
+    """
+    Add reliability indicators without changing
+    XGBoost predictions or ranking.
+
+    Price comparisons require confirmed equivalent
+    product models, so automatic price comparison
+    is not enabled yet.
+    """
+
+    if df.empty:
+        return df
+
+    df = df.copy()
+
+    reliability_results = []
+
+    for _, row in df.iterrows():
+
+        product = row.to_dict()
+
+        reliability = assess_product_reliability(
+            product,
+            comparable_prices=None
+        )
+
+        reliability_results.append(reliability)
+
+    df["reliability"] = reliability_results
 
     return df
 
@@ -374,7 +392,7 @@ def recommend_search_results(
             "recommendations": [],
         }
 
-    # Step 2: Filter by product category
+    # Step 2: Filter by category
     filtered_df, target_type = filter_relevant_products(
         df,
         query=query
@@ -387,8 +405,7 @@ def recommend_search_results(
             "recommendations": [],
         }
 
-    # Step 3: Match products with user query
-    # Remove accessories and irrelevant products
+    # Step 3: Product matching
     filtered_df = add_query_match_score(
         filtered_df,
         query
@@ -401,12 +418,12 @@ def recommend_search_results(
             "recommendations": [],
         }
 
-    # Step 4: Generate XGBoost features
+    # Step 4: Feature engineering
     filtered_df = create_search_features(
         filtered_df
     )
 
-    # Step 5: Apply XGBoost and rank recommendations
+    # Step 5: XGBoost prediction and ranking
     ranked_df = apply_recommendation_model(
         filtered_df,
         query=query
@@ -417,7 +434,12 @@ def recommend_search_results(
         top_n
     ).copy()
 
-    # Step 7: Return JSON response
+    # Step 7: Add reliability indicators
+    ranked_df = add_product_reliability(
+        ranked_df
+    )
+
+    # Step 8: Return API response
     return {
         "product_type": target_type,
         "candidates_found": len(filtered_df),
