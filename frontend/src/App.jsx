@@ -1,17 +1,25 @@
 import { useEffect, useState } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 
 import Home from "./pages/Home";
 import Products from "./pages/Products";
 import NotFound from "./pages/NotFound";
+import AuthPage from "./pages/AuthPage";
 
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import Preloader from "./components/Preloader";
+import ScrollToSection from "./components/ScrollToSection";
 
-function App() {
+function AppLayout() {
   const [showPreloader, setShowPreloader] = useState(true);
   const [removePreloader, setRemovePreloader] = useState(false);
+
+  const location = useLocation();
+
+  // Hide Navbar and Footer on authentication pages
+  const isAuthPage =
+    location.pathname === "/login" || location.pathname === "/register";
 
   useEffect(() => {
     const hideTimer = setTimeout(() => {
@@ -29,20 +37,34 @@ function App() {
   }, []);
 
   return (
-    <BrowserRouter>
+    <>
       {!removePreloader && <Preloader isVisible={showPreloader} />}
 
-      <Navbar />
+      <ScrollToSection />
+
+      {!isAuthPage && <Navbar />}
 
       <Routes>
         <Route path="/" element={<Home />} />
 
         <Route path="/products" element={<Products />} />
 
+        <Route path="/login" element={<AuthPage />} />
+
+        <Route path="/register" element={<AuthPage />} />
+
         <Route path="*" element={<NotFound />} />
       </Routes>
 
-      <Footer />
+      {!isAuthPage && <Footer />}
+    </>
+  );
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <AppLayout />
     </BrowserRouter>
   );
 }

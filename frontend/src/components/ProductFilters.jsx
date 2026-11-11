@@ -1,4 +1,10 @@
-function ProductFilters({ filters, setFilters, onApply, onReset }) {
+function ProductFilters({
+  filters,
+  setFilters,
+  onApply,
+  onReset,
+  stores = [],
+}) {
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -51,9 +57,12 @@ function ProductFilters({ filters, setFilters, onApply, onReset }) {
             onChange={handleChange}
           >
             <option value="all">All Stores</option>
-            <option value="Amazon">Amazon</option>
-            <option value="Daraz">Daraz</option>
-            <option value="PriceOye">PriceOye</option>
+
+            {stores.map((store) => (
+              <option key={store} value={store}>
+                {store}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -119,13 +128,9 @@ function ProductFilters({ filters, setFilters, onApply, onReset }) {
             onChange={handleChange}
           >
             <option value="">Default</option>
-
             <option value="price-low">Price: Low to High</option>
-
             <option value="price-high">Price: High to Low</option>
-
             <option value="rating-high">Rating: High to Low</option>
-
             <option value="reviews-high">Most Reviewed</option>
           </select>
         </div>

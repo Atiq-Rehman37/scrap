@@ -1,3 +1,4 @@
+import React from "react";
 import {
   FaBrain,
   FaStar,
@@ -8,22 +9,47 @@ import {
 } from "react-icons/fa";
 
 function RecommendationSection() {
+  const factors = [
+    {
+      title: "Price",
+      description: "Competitive pricing",
+      icon: <FaMoneyBillWave />,
+      className: "price-factor",
+    },
+    {
+      title: "Rating",
+      description: "Product quality signal",
+      icon: <FaStar />,
+      className: "rating-factor",
+    },
+    {
+      title: "Reviews",
+      description: "Review volume and feedback",
+      icon: <FaChartLine />,
+      className: "reviews-factor",
+    },
+    {
+      title: "Seller",
+      description: "Seller information",
+      icon: <FaStore />,
+      className: "seller-factor",
+    },
+  ];
+
   return (
-    <section className="py-3 bg-light">
-      <div className="container py-5">
-        {/* Heading */}
+    <section className="pricewise-recommendation py-5" id="recommendations">
+      <div className="container py-lg-4">
+        {/* Section Heading */}
         <div className="row justify-content-center text-center mb-5">
           <div className="col-lg-7">
-            <span className="badge recommendation-badge px-3 py-2">
-              SMART RECOMMENDATION
-            </span>
+            <span className="recommendation-eyebrow">SMART RECOMMENDATION</span>
 
-            <h2 className="display-6 fw-bold mt-3 mb-3 recommendation-title">
+            <h2 className="recommendation-title mt-3 mb-3">
               More Than Just the
-              <span className="recommendation-highlight"> Lowest Price.</span>
+              <span> Lowest Price.</span>
             </h2>
 
-            <p className="text-secondary mb-0">
+            <p className="recommendation-subtitle mb-0">
               Our system considers different product and seller factors to help
               identify an option with strong overall value.
             </p>
@@ -31,48 +57,63 @@ function RecommendationSection() {
         </div>
 
         <div className="row g-4 align-items-stretch">
-          {/* Left - Recommendation Result */}
+          {/* Recommendation Result */}
           <div className="col-lg-5">
-            <div className="card h-100 border-0 shadow-sm rounded-4 p-4 recommendation-card">
+            <div className="recommendation-result-card h-100">
               <div className="d-flex justify-content-between align-items-start mb-4">
                 <div>
-                  <span className="text-secondary small">
+                  <span className="recommendation-card-label">
                     RECOMMENDED PRODUCT
                   </span>
 
-                  <h4 className="fw-bold mt-2 mb-0">Lenovo Gaming Laptop</h4>
+                  <h4 className="recommendation-product-name mt-2 mb-0">
+                    Lenovo Gaming Laptop
+                  </h4>
                 </div>
 
-                <div className="recommendation-brain-icon rounded-3 p-3 fs-4">
+                <div className="recommendation-brain-icon">
                   <FaBrain />
                 </div>
               </div>
 
               {/* Score */}
-              <div className="recommendation-score rounded-4 p-4 mb-4">
+              <div className="recommendation-score-box mb-4">
                 <div className="d-flex justify-content-between align-items-center">
                   <div>
-                    <span className="text-secondary small">Overall Score</span>
+                    <span className="recommendation-card-label">
+                      OVERALL SCORE
+                    </span>
 
-                    <h2 className="fw-bold recommendation-score-value mb-0">
+                    <h2 className="recommendation-score-value mb-0 mt-2">
                       91%
                     </h2>
                   </div>
 
-                  <FaCheckCircle className="text-success fs-2" />
+                  <FaCheckCircle className="recommendation-check-icon" />
                 </div>
+
+                <div className="recommendation-progress mt-3">
+                  <div
+                    className="recommendation-progress-bar"
+                    style={{ width: "91%" }}
+                  />
+                </div>
+
+                <small className="recommendation-score-caption">
+                  Sample recommendation score
+                </small>
               </div>
 
-              {/* Recommendation Summary */}
-              <div className="d-flex gap-3">
-                <div className="text-success fs-5">
+              {/* Summary */}
+              <div className="recommendation-summary">
+                <div className="recommendation-summary-icon">
                   <FaCheckCircle />
                 </div>
 
                 <div>
-                  <h6 className="fw-bold mb-1">Strong overall value</h6>
+                  <h6>Strong overall value</h6>
 
-                  <p className="text-secondary small mb-0">
+                  <p>
                     Good balance between price, product rating, reviews and
                     seller information.
                   </p>
@@ -81,103 +122,51 @@ function RecommendationSection() {
             </div>
           </div>
 
-          {/* Right - Factors */}
+          {/* Decision Factors */}
           <div className="col-lg-7">
-            <div className="card h-100 border-0 shadow-sm rounded-4 p-4 recommendation-card">
+            <div className="recommendation-factors-card h-100">
               <div className="mb-4">
-                <span className="text-secondary small">DECISION FACTORS</span>
+                <span className="recommendation-card-label">
+                  DECISION FACTORS
+                </span>
 
-                <h4 className="fw-bold mt-2">What the system analyzes</h4>
+                <h4 className="recommendation-factors-heading mt-2">
+                  What the system analyzes
+                </h4>
+
+                <p className="recommendation-factors-description mb-0">
+                  Multiple factors help evaluate the overall value of available
+                  product listings.
+                </p>
               </div>
 
               <div className="row g-3">
-                {/* Price */}
-                <div className="col-md-6">
-                  <div className="border rounded-4 p-3 h-100 recommendation-factor">
-                    <div className="d-flex align-items-center gap-3">
-                      <div className="bg-success-subtle text-success rounded-3 p-2">
-                        <FaMoneyBillWave />
+                {factors.map((factor) => (
+                  <div className="col-12 col-sm-6" key={factor.title}>
+                    <div className="recommendation-factor h-100">
+                      <div
+                        className={`recommendation-factor-icon ${factor.className}`}
+                      >
+                        {factor.icon}
                       </div>
 
                       <div>
-                        <h6 className="fw-bold mb-1">Price</h6>
-
-                        <small className="text-secondary">
-                          Competitive pricing
-                        </small>
+                        <h6>{factor.title}</h6>
+                        <small>{factor.description}</small>
                       </div>
                     </div>
                   </div>
-                </div>
-
-                {/* Rating */}
-                <div className="col-md-6">
-                  <div className="border rounded-4 p-3 h-100 recommendation-factor">
-                    <div className="d-flex align-items-center gap-3">
-                      <div className="bg-warning-subtle text-warning-emphasis rounded-3 p-2">
-                        <FaStar />
-                      </div>
-
-                      <div>
-                        <h6 className="fw-bold mb-1">Rating</h6>
-
-                        <small className="text-secondary">
-                          Product quality signal
-                        </small>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Reviews */}
-                <div className="col-md-6">
-                  <div className="border rounded-4 p-3 h-100 recommendation-factor">
-                    <div className="d-flex align-items-center gap-3">
-                      <div className="recommendation-factor-icon rounded-3 p-2">
-                        <FaChartLine />
-                      </div>
-
-                      <div>
-                        <h6 className="fw-bold mb-1">Reviews</h6>
-
-                        <small className="text-secondary">
-                          Review volume and feedback
-                        </small>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Seller */}
-                <div className="col-md-6">
-                  <div className="border rounded-4 p-3 h-100 recommendation-factor">
-                    <div className="d-flex align-items-center gap-3">
-                      <div className="recommendation-seller-icon rounded-3 p-2">
-                        <FaStore />
-                      </div>
-
-                      <div>
-                        <h6 className="fw-bold mb-1">Seller</h6>
-
-                        <small className="text-secondary">
-                          Seller information
-                        </small>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                ))}
               </div>
 
               {/* Bottom Note */}
-              <div className="recommendation-alert border-0 rounded-4 mt-4 mb-0">
-                <div className="d-flex gap-2">
-                  <FaBrain className="mt-1" />
+              <div className="recommendation-note mt-4">
+                <FaBrain />
 
-                  <small>
-                    The final recommendation can combine multiple factors
-                    instead of relying on price alone.
-                  </small>
-                </div>
+                <p className="mb-0">
+                  The final recommendation considers multiple factors instead of
+                  relying on price alone.
+                </p>
               </div>
             </div>
           </div>

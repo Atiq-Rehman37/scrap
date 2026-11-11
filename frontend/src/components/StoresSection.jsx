@@ -3,6 +3,10 @@ import { motion } from "framer-motion";
 
 const stores = [
   {
+    name: "AliExpress",
+    logo: "AliExpress.png",
+  },
+  {
     name: "Amazon",
     logo: "amazon.png",
   },
@@ -11,12 +15,32 @@ const stores = [
     logo: "daraz.png",
   },
   {
+    name: "Banggood",
+    logo: "banggood.png",
+  },
+  {
     name: "PriceOye",
     logo: "priceoye.webp",
   },
   {
-    name: "Outfitters",
-    logo: "outfitters.jpg",
+    name: "Flipkart",
+    logo: "Flipkart.png",
+  },
+  {
+    name: "Joom",
+    logo: "joomlogo.png",
+  },
+  {
+    name: "LAAM",
+    logo: "LAAM.png",
+  },
+  {
+    name: "Nordstrom",
+    logo: "Nordstrom.png",
+  },
+  {
+    name: "Zappos",
+    logo: "Zappos.jpg",
   },
 ];
 

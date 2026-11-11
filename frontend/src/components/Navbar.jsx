@@ -1,103 +1,57 @@
-import { Link, useNavigate } from "react-router-dom";
-import { FaSearch } from "react-icons/fa";
-import { useState } from "react";
-
-import { useProducts } from "../context/ProductContext";
+import { Link } from "react-router-dom";
+import { FaArrowRight } from "react-icons/fa";
 
 function Navbar() {
-  const [query, setQuery] = useState("");
-
-  const navigate = useNavigate();
-
-  const { searchProducts } = useProducts();
-
-  const handleSearch = async (e) => {
-    e.preventDefault();
-
-    const searchQuery = query.trim();
-
-    if (!searchQuery) return;
-
-    // Clear search input
-    setQuery("");
-
-    // Go to products page
-    navigate("/products");
-
-    // Call backend
-    await searchProducts(searchQuery);
-  };
-
   return (
-    <nav className="navbar navbar-expand-lg border-bottom sticky-top shadow-sm">
+    <nav className="navbar navbar-expand-lg pricewise-navbar sticky-top">
       <div className="container py-2">
-        {/* Logo */}
-        <Link
-          to="/"
-          className="navbar-brand fw-bold fs-4 d-flex align-items-center justify-content-center"
-        >
-          <img
-            src="favicon.png"
-            alt="PriceWise logo displayed in the navigation bar"
-            height={40}
-            width={40}
-          />
-          Price
-          <span className="text-primary">Wise</span>
+        {/* Brand */}
+        <Link to="/" className="navbar-brand d-flex align-items-center gap-2">
+          <img src="/favicon.png" alt="PriceWise" width="34" height="34" />
+
+          <span>
+            Price<span className="brand-highlight">Wise</span>
+          </span>
         </Link>
 
         {/* Mobile Toggle */}
         <button
-          className="navbar-toggler"
+          className="navbar-toggler shadow-none"
           type="button"
           data-bs-toggle="collapse"
-          data-bs-target="#navbarContent"
-          aria-controls="navbarContent"
+          data-bs-target="#pricewiseNavbar"
+          aria-controls="pricewiseNavbar"
           aria-expanded="false"
           aria-label="Toggle navigation"
         >
           <span className="navbar-toggler-icon"></span>
         </button>
 
-        {/* Navbar Content */}
-        <div className="collapse navbar-collapse" id="navbarContent">
-          {/* Search */}
-          <form
-            className="navbar-search mx-lg-4 my-3 my-lg-0 flex-grow-1"
-            onSubmit={handleSearch}
-          >
-            <div className="input-group">
-              <span className="input-group-text">
-                <FaSearch />
-              </span>
+        {/* Navigation */}
+        <div className="collapse navbar-collapse" id="pricewiseNavbar">
+          <div className="navbar-nav ms-auto align-items-lg-center gap-lg-2">
+            <Link to="/#how-it-works" className="nav-link">
+              How it works
+            </Link>
 
-              <input
-                type="text"
-                className="form-control"
-                placeholder="Search products..."
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-
-              <button className="btn btn-primary px-4 text-white" type="submit">
-                Search
-              </button>
-            </div>
-          </form>
-
-          {/* Navigation Links */}
-          <div className="navbar-nav ms-lg-auto align-items-lg-center gap-3">
-            <Link to="/" className="nav-link">
-              Home
+            <Link to="/#categories" className="nav-link">
+              Explore
             </Link>
 
             <Link to="/products" className="nav-link">
-              Products
+              Compare prices
             </Link>
 
-            <button className="btn btn-primary px-3 text-white" type="submit">
-              Register
-            </button>
+            <Link
+              to="/login"
+              className="btn btn-outline-secondary navbar-signin"
+            >
+              Sign in
+            </Link>
+
+            <Link to="/register" className="btn btn-success navbar-register">
+              Create account <FaArrowRight className="ms-1" size={11} />
+            </Link>
           </div>
         </div>
       </div>

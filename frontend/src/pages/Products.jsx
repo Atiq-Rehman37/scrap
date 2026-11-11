@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useProducts } from "../context/ProductContext";
 import {
   FaFilter,
@@ -6,11 +6,19 @@ import {
   FaChevronLeft,
   FaChevronRight,
   FaRobot,
+  FaGlobe,
+  FaBoxOpen,
+  FaSearch,
 } from "react-icons/fa";
+
 import ProductCard from "../components/ProductCard";
 import ProductFilters from "../components/ProductFilters";
 import AIProductCard from "../components/AIProductCard";
+
+import "../styles/products.css";
+
 const PRODUCTS_PER_PAGE = 12;
+
 const DEFAULT_FILTERS = {
   store: "all",
   minPrice: "",
@@ -18,244 +26,327 @@ const DEFAULT_FILTERS = {
   rating: "",
   sort: "",
 };
+
 function Products() {
   const {
     query,
-    products,
+    products = [],
     productsFound,
-    aiRecommendations,
+    aiRecommendations = [],
     aiProductType,
     aiCandidatesFound,
     loading,
     error,
+    searchProducts,
   } = useProducts();
+
+  const [searchInput, setSearchInput] = useState(query || "");
+
   const [activeTab, setActiveTab] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
-  // Values currently being edited in offcanvas
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
-  // Values actually applied to products
   const [appliedFilters, setAppliedFilters] = useState(DEFAULT_FILTERS);
-  // =========================
-  // STORE TAB PRODUCTS
-  // =========================
-  const getStoreProducts = () => {
-    if (activeTab === "amazon") {
-      return products.filter((product) => product.store === "Amazon");
-    }
-    if (activeTab === "daraz") {
-      return products.filter((product) => product.store === "Daraz");
-    }
-    if (activeTab === "priceoye") {
-      return products.filter((product) => product.store === "PriceOye");
-    }
 
-    if (activeTab === "laam") {
-      return products.filter(
-        (product) => product.store?.toLowerCase() === "laam",
-      );
-    }
-    return products;
+  // KEEP SEARCH INPUT IN SYNC WITH CONTEXT QUERY
+  useEffect(() => {
+    setSearchInput(query || "");
+  }, [query]);
+
+  // SEARCH PRODUCTS USING EXISTING BACKEND API
+  const handleSearch = async (e) => {
+    e.preventDefault();
+
+    const searchQuery = searchInput.trim();
+
+    if (!searchQuery || loading) return;
+
+    setCurrentPage(1);
+    setActiveTab("all");
+    setFilters(DEFAULT_FILTERS);
+    setAppliedFilters(DEFAULT_FILTERS);
+
+    await searchProducts(searchQuery);
   };
-  const storeProducts = getStoreProducts();
-  // =========================
+
+  // DYNAMIC STORE LIST
+  const stores = useMemo(() => {
+    const storeMap = new Map();
+
+    products.forEach((product) => {
+      const store = product.store?.trim();
+
+      if (!store) return;
+
+      const normalizedStore = store.toLowerCase();
+
+      if (!storeMap.has(normalizedStore)) {
+        storeMap.set(normalizedStore, store);
+      }
+    });
+
+    return Array.from(storeMap.values()).sort((a, b) => a.localeCompare(b));
+  }, [products]);
+
+  // STORE COUNTS
+  const getStoreCount = (store) => {
+    if (store === "all") return products.length;
+
+    return products.filter(
+      (product) => product.store?.toLowerCase() === store.toLowerCase(),
+    ).length;
+  };
+
+  // STORE TAB PRODUCTS
+  const storeProducts = useMemo(() => {
+    if (activeTab === "all") return products;
+
+    return products.filter(
+      (product) => product.store?.toLowerCase() === activeTab.toLowerCase(),
+    );
+  }, [products, activeTab]);
+
   // FILTER PRODUCTS
-  // =========================
-  const getFilteredProducts = () => {
+  const visibleProducts = useMemo(() => {
     let result = [...storeProducts];
-    // Store filter
+
     if (appliedFilters.store !== "all") {
       result = result.filter(
-        (product) => product.store === appliedFilters.store,
+        (product) =>
+          product.store?.toLowerCase() === appliedFilters.store.toLowerCase(),
       );
     }
-    // Minimum price
+
     if (appliedFilters.minPrice !== "") {
       result = result.filter(
         (product) => Number(product.price) >= Number(appliedFilters.minPrice),
       );
     }
-    // Maximum price
+
     if (appliedFilters.maxPrice !== "") {
       result = result.filter(
         (product) => Number(product.price) <= Number(appliedFilters.maxPrice),
       );
     }
-    // Rating
+
     if (appliedFilters.rating !== "") {
       result = result.filter(
         (product) => Number(product.rating) >= Number(appliedFilters.rating),
       );
     }
-    // =========================
-    // SORTING
-    // =========================
+
     if (appliedFilters.sort === "price-low") {
       result.sort((a, b) => Number(a.price) - Number(b.price));
     }
+
     if (appliedFilters.sort === "price-high") {
       result.sort((a, b) => Number(b.price) - Number(a.price));
     }
+
     if (appliedFilters.sort === "rating-high") {
       result.sort((a, b) => Number(b.rating) - Number(a.rating));
     }
+
     if (appliedFilters.sort === "reviews-high") {
       result.sort((a, b) => Number(b.reviews_count) - Number(a.reviews_count));
     }
+
     return result;
-  };
-  const visibleProducts = getFilteredProducts();
-  // =========================
+  }, [storeProducts, appliedFilters]);
+
   // PAGINATION
-  // =========================
   const totalPages = Math.ceil(visibleProducts.length / PRODUCTS_PER_PAGE);
+
   const startIndex = (currentPage - 1) * PRODUCTS_PER_PAGE;
+
   const paginatedProducts = visibleProducts.slice(
     startIndex,
     startIndex + PRODUCTS_PER_PAGE,
   );
-  // =========================
-  // RESET PAGE
-  // =========================
+
+  // RESET PAGE WHEN TAB, QUERY OR FILTERS CHANGE
   useEffect(() => {
     setCurrentPage(1);
   }, [activeTab, query, appliedFilters]);
-  // =========================
+
   // TAB CHANGE
-  // =========================
   const handleTabChange = (tab) => {
     setActiveTab(tab);
-    // Store is already controlled by tabs,
-    // so reset store filter when switching tabs.
+
     setFilters((previous) => ({
       ...previous,
       store: "all",
     }));
+
     setAppliedFilters((previous) => ({
       ...previous,
       store: "all",
     }));
   };
-  // =========================
+
   // APPLY FILTERS
-  // =========================
   const handleApplyFilters = () => {
-    setAppliedFilters({
-      ...filters,
-    });
+    setAppliedFilters({ ...filters });
     setCurrentPage(1);
   };
-  // =========================
+
   // RESET FILTERS
-  // =========================
   const handleResetFilters = () => {
     setFilters(DEFAULT_FILTERS);
     setAppliedFilters(DEFAULT_FILTERS);
     setCurrentPage(1);
   };
-  // =========================
+
   // PAGE CHANGE
-  // =========================
   const handlePageChange = (page) => {
-    if (page < 1 || page > totalPages) {
-      return;
-    }
+    if (page < 1 || page > totalPages) return;
+
     setCurrentPage(page);
+
     window.scrollTo({
       top: 0,
       behavior: "smooth",
     });
   };
-  // =========================
-  // SECTION TITLE
-  // =========================
-  const getSectionTitle = () => {
-    if (activeTab === "amazon") {
-      return "Amazon Products";
-    }
-    if (activeTab === "daraz") {
-      return "Daraz Products";
-    }
-    if (activeTab === "priceoye") {
-      return "PriceOye Products";
-    }
 
-    if (activeTab === "laam") {
-      return "LAAM Products";
-    }
-    return "All Products";
+  // SECTION TITLE
+  const getSectionTitle = () => {
+    if (activeTab === "all") return "Products Across All Stores";
+
+    return `${activeTab} Products`;
   };
-  // =========================
+
   // ACTIVE FILTER CHECK
-  // =========================
   const hasActiveFilters =
     appliedFilters.store !== "all" ||
     appliedFilters.minPrice !== "" ||
     appliedFilters.maxPrice !== "" ||
     appliedFilters.rating !== "" ||
     appliedFilters.sort !== "";
+
   return (
-    <main>
-      {/* =========================
-          PAGE HEADER
-      ========================== */}
-      <section className="bg-light border-bottom">
-        <div className="container py-5">
-          <div className="row align-items-end">
+    <main className="products-page">
+      {/* PAGE HEADER */}
+      <section className="products-header border-bottom">
+        <div className="container py-4 py-lg-5">
+          <div className="row align-items-center g-4">
             <div className="col-lg-8">
-              <span className="badge text-secondary bg-primary-subtle px-3 py-2">
-                PRODUCT COMPARISON
+              <span className="products-eyebrow d-inline-flex align-items-center gap-2">
+                <FaGlobe />
+                MULTI-STORE PRICE COMPARISON
               </span>
-              <h1 className="display-6 fw-bold mt-3 mb-2">
-                {query ? `Results for "${query}"` : "Latest Products"}
+
+              <h1 className="products-heading fw-bold mt-3 mb-2">
+                {query ? (
+                  <>
+                    Results for <span>"{query}"</span>
+                  </>
+                ) : (
+                  "Explore Products"
+                )}
               </h1>
-              <p className="text-secondary mb-0">
-                Compare products, prices, ratings and sellers from multiple
-                online stores.
+
+              <p className="products-subtitle mb-0">
+                Compare prices, ratings and sellers from different online stores
+                — all in one place.
               </p>
+
+              {/* PRODUCT SEARCH BAR */}
+              <form
+                onSubmit={handleSearch}
+                className="products-search-form mt-4"
+              >
+                <div className="input-group">
+                  <span className="input-group-text">
+                    <FaSearch />
+                  </span>
+
+                  <input
+                    type="search"
+                    className="form-control"
+                    placeholder="Search products, brands or models..."
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    aria-label="Search products"
+                  />
+
+                  <button
+                    type="submit"
+                    className="btn products-search-button"
+                    disabled={loading || !searchInput.trim()}
+                  >
+                    {loading ? (
+                      <>
+                        <span
+                          className="spinner-border spinner-border-sm me-2"
+                          aria-hidden="true"
+                        />
+                        Searching
+                      </>
+                    ) : (
+                      <>
+                        <FaSearch className="me-2" />
+                        Search
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
             </div>
-            <div className="col-lg-4 text-lg-end mt-4 mt-lg-0">
-              {!loading && productsFound > 0 && (
-                <span className="text-secondary">
-                  {productsFound} products found
-                </span>
+
+            <div className="col-lg-4 text-lg-end">
+              {!loading && (
+                <div className="products-count d-inline-flex align-items-center gap-3">
+                  <div className="products-count-icon">
+                    <FaBoxOpen />
+                  </div>
+
+                  <div className="text-start">
+                    <h5 className="fw-bold mb-0">
+                      {productsFound ?? products.length}
+                    </h5>
+                    <small className="text-secondary">Products found</small>
+                  </div>
+                </div>
               )}
             </div>
           </div>
         </div>
       </section>
-      {/* =========================
-          PRODUCTS
-      ========================== */}
-      <section className="py-5">
+
+      {/* MAIN CONTENT */}
+      <section className="products-content py-4 py-lg-5">
         <div className="container">
-          {/* =========================
-              AI SMART RECOMMENDATIONS
-          ========================== */}
+          {/* AI RECOMMENDATIONS */}
           {!loading && !error && query && aiRecommendations.length > 0 && (
-            <div className="mb-5 pb-5 border-bottom">
-              {/* AI HEADER */}
+            <section className="products-ai-section mb-5 pb-4">
               <div className="d-flex flex-column flex-lg-row justify-content-between align-items-lg-end gap-3 mb-4">
                 <div>
                   <span className="badge ai-powered-badge px-3 py-2 mb-3">
                     <FaRobot className="me-2" />
                     AI POWERED
                   </span>
-                  <h2 className="fw-bold mb-2">Smart Recommendations</h2>
+
+                  <h2 className="fw-bold products-section-heading mb-2">
+                    Smart Recommendations
+                  </h2>
+
                   <p className="text-secondary mb-0">
-                    Top matches for "{query}" based on price, rating, reviews
-                    and availability.
+                    Top matches based on price, rating, reviews and
+                    availability.
                   </p>
                 </div>
-                <div className="text-lg-end">
+
+                <div className="products-ai-info">
                   {aiProductType && (
                     <div className="fw-semibold mb-1">{aiProductType}</div>
                   )}
+
                   <small className="text-secondary">
                     {aiCandidatesFound} relevant products analyzed
                   </small>
                 </div>
               </div>
-              {/* AI PRODUCT GRID */}
+
               <div className="row g-4">
                 {aiRecommendations.slice(0, 4).map((product, index) => (
                   <AIProductCard
@@ -265,73 +356,75 @@ function Products() {
                   />
                 ))}
               </div>
-            </div>
+            </section>
           )}
-          {/* =========================
-              STORE TABS + FILTER
-          ========================== */}
-          <div className="d-flex flex-column flex-lg-row justify-content-between gap-3 mb-5">
-            <div className="nav nav-pills gap-2">
-              <button
-                type="button"
-                className={`nav-link ${activeTab === "all" ? "active" : ""}`}
-                onClick={() => handleTabChange("all")}
-              >
-                <FaStore className="me-2" />
-                All Products
-              </button>
-              <button
-                type="button"
-                className={`nav-link ${activeTab === "amazon" ? "active" : ""}`}
-                onClick={() => handleTabChange("amazon")}
-              >
-                Amazon
-              </button>
-              <button
-                type="button"
-                className={`nav-link ${activeTab === "daraz" ? "active" : ""}`}
-                onClick={() => handleTabChange("daraz")}
-              >
-                Daraz
-              </button>
-              <button
-                type="button"
-                className={`nav-link ${
-                  activeTab === "priceoye" ? "active" : ""
-                }`}
-                onClick={() => handleTabChange("priceoye")}
-              >
-                PriceOye
-              </button>
+
+          {/* STORE NAVIGATION AND FILTERS */}
+          <div className="products-toolbar mb-4">
+            <div className="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+              <div>
+                <h4 className="fw-bold mb-1 products-section-heading">
+                  Shop Across Stores
+                </h4>
+
+                <p className="text-secondary small mb-0">
+                  Browse available products from each store.
+                </p>
+              </div>
 
               <button
                 type="button"
-                className={`nav-link ${activeTab === "laam" ? "active" : ""}`}
-                onClick={() => handleTabChange("laam")}
+                className="btn products-filter-button align-self-start align-self-lg-center"
+                data-bs-toggle="offcanvas"
+                data-bs-target="#productFilters"
+                aria-controls="productFilters"
               >
-                LAAM
+                <FaFilter className="me-2" />
+                Filters
+                {hasActiveFilters && (
+                  <span className="products-filter-indicator"></span>
+                )}
               </button>
             </div>
-            {/* FILTER BUTTON */}
-            <button
-              type="button"
-              className="btn btn-outline-secondary position-relative"
-              data-bs-toggle="offcanvas"
-              data-bs-target="#productFilters"
-              aria-controls="productFilters"
-            >
-              <FaFilter className="me-2" />
-              Filters
-              {hasActiveFilters && (
-                <span className="position-absolute top-0 start-100 translate-middle p-1 bg-success border border-light rounded-circle">
-                  <span className="visually-hidden">Filters active</span>
+
+            {/* STORE TABS */}
+            <div className="products-store-tabs d-flex gap-2 mt-4 pb-2">
+              <button
+                type="button"
+                onClick={() => handleTabChange("all")}
+                className={`btn products-store-tab ${
+                  activeTab === "all" ? "active" : ""
+                }`}
+              >
+                <FaStore className="me-2" />
+                All Stores
+                <span className="products-tab-count">
+                  {getStoreCount("all")}
                 </span>
-              )}
-            </button>
+              </button>
+
+              {stores.map((store) => (
+                <button
+                  type="button"
+                  key={store}
+                  onClick={() => handleTabChange(store)}
+                  className={`btn products-store-tab ${
+                    activeTab.toLowerCase() === store.toLowerCase()
+                      ? "active"
+                      : ""
+                  }`}
+                >
+                  {store}
+
+                  <span className="products-tab-count">
+                    {getStoreCount(store)}
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
-          {/* =========================
-              LOADING
-          ========================== */}
+
+          {/* LOADING */}
           {loading && (
             <div className="product-search-loader text-center py-5">
               <div className="loader-animation mx-auto">
@@ -341,44 +434,50 @@ function Products() {
                   className="loader-lottie"
                 ></iframe>
               </div>
+
               <h4 className="fw-bold mt-3 mb-2">
                 Searching across multiple stores...
               </h4>
+
               <p className="text-secondary mb-2">
-                We're checking Amazon, Daraz, PriceOye and LAAM for the best
-                matches.
+                Comparing available products and prices.
               </p>
+
               {query && (
                 <span className="searching-query">Searching for "{query}"</span>
               )}
             </div>
           )}
-          {/* =========================
-              ERROR
-          ========================== */}
+
+          {/* ERROR */}
           {!loading && error && (
-            <div className="alert alert-danger">{error}</div>
+            <div className="alert alert-danger rounded-3" role="alert">
+              {error}
+            </div>
           )}
-          {/* =========================
-              PRODUCT RESULTS
-          ========================== */}
+
+          {/* PRODUCT RESULTS */}
           {!loading && !error && visibleProducts.length > 0 && (
             <>
               <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-2 mb-4">
                 <div>
-                  <h3 className="fw-bold mb-1">{getSectionTitle()}</h3>
-                  <p className="text-secondary mb-0">
-                    {visibleProducts.length} products available
+                  <h3 className="fw-bold products-section-heading mb-1">
+                    {getSectionTitle()}
+                  </h3>
+
+                  <p className="text-secondary small mb-0">
+                    Showing {visibleProducts.length} available products
                   </p>
                 </div>
+
                 {totalPages > 1 && (
-                  <small className="text-secondary">
+                  <small className="products-page-count">
                     Page {currentPage} of {totalPages}
                   </small>
                 )}
               </div>
-              {/* PRODUCT GRID */}
-              <div className="row g-4">
+
+              <div className="row g-3 g-lg-4">
                 {paginatedProducts.map((product, index) => (
                   <ProductCard
                     key={
@@ -390,13 +489,11 @@ function Products() {
                   />
                 ))}
               </div>
-              {/* =========================
-                    PAGINATION
-                ========================== */}
+
+              {/* PAGINATION */}
               {totalPages > 1 && (
                 <nav className="mt-5" aria-label="Product pagination">
-                  <ul className="pagination justify-content-center flex-wrap gap-1">
-                    {/* PREVIOUS */}
+                  <ul className="pagination products-pagination justify-content-center flex-wrap gap-1">
                     <li
                       className={`page-item ${
                         currentPage === 1 ? "disabled" : ""
@@ -412,32 +509,28 @@ function Products() {
                         Previous
                       </button>
                     </li>
-                    {/* PAGE NUMBERS */}
-                    {Array.from(
-                      {
-                        length: totalPages,
-                      },
-                      (_, index) => {
-                        const page = index + 1;
-                        return (
-                          <li
-                            className={`page-item ${
-                              currentPage === page ? "active" : ""
-                            }`}
-                            key={page}
+
+                    {Array.from({ length: totalPages }, (_, index) => {
+                      const page = index + 1;
+
+                      return (
+                        <li
+                          className={`page-item ${
+                            currentPage === page ? "active" : ""
+                          }`}
+                          key={page}
+                        >
+                          <button
+                            type="button"
+                            className="page-link"
+                            onClick={() => handlePageChange(page)}
                           >
-                            <button
-                              type="button"
-                              className="page-link"
-                              onClick={() => handlePageChange(page)}
-                            >
-                              {page}
-                            </button>
-                          </li>
-                        );
-                      },
-                    )}
-                    {/* NEXT */}
+                            {page}
+                          </button>
+                        </li>
+                      );
+                    })}
+
                     <li
                       className={`page-item ${
                         currentPage === totalPages ? "disabled" : ""
@@ -458,25 +551,21 @@ function Products() {
               )}
             </>
           )}
-          {/* =========================
-              NO RESULTS
-          ========================== */}
+
+          {/* NO RESULTS */}
           {!loading && !error && visibleProducts.length === 0 && (
-            <div className="text-center py-5">
-              <div
-                className="mx-auto mb-4 d-flex align-items-center justify-content-center rounded-circle bg-light"
-                style={{
-                  width: "90px",
-                  height: "90px",
-                }}
-              >
-                <FaStore size={32} className="text-secondary" />
+            <div className="products-empty-state text-center py-5 px-3">
+              <div className="products-empty-icon mx-auto mb-4">
+                {query ? <FaSearch /> : <FaStore />}
               </div>
-              <h5 className="fw-bold">No products found</h5>
-              <p className="text-secondary mb-3">
+
+              <h5 className="fw-bold mb-2">No products found</h5>
+
+              <p className="text-secondary mb-3 mx-auto">
                 No products are available for this store or the selected
-                filters.
+                filters. Try another store or adjust your filters.
               </p>
+
               {hasActiveFilters && (
                 <button
                   type="button"
@@ -490,16 +579,17 @@ function Products() {
           )}
         </div>
       </section>
-      {/* =========================
-          FILTER OFFCANVAS
-      ========================== */}
+
+      {/* FILTER OFFCANVAS */}
       <ProductFilters
         filters={filters}
         setFilters={setFilters}
         onApply={handleApplyFilters}
         onReset={handleResetFilters}
+        stores={stores}
       />
     </main>
   );
 }
+
 export default Products;
