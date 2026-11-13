@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import {
   FaEnvelope,
   FaLock,
@@ -10,21 +10,77 @@ import {
   FaShoppingBag,
 } from "react-icons/fa";
 
+import { useAuth } from "../context/AuthContext";
 import "../styles/AuthPage.css";
 
 function AuthPage() {
-  const [isLogin, setIsLogin] = useState(true);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const { login, register } = useAuth();
+
+  const [isLogin, setIsLogin] = useState(location.pathname === "/login");
+
   const [showPassword, setShowPassword] = useState(false);
 
-  const handleSubmit = (e) => {
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  // =========================
+  // FORM SUBMISSION
+  // =========================
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // Connect authentication API here.
+    setError("");
+
+    if (!isLogin && password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    if (password.length < 8) {
+      setError("Password must contain at least 8 characters.");
+      return;
+    }
+
+    try {
+      setLoading(true);
+
+      if (isLogin) {
+        await login(email, password);
+      } else {
+        await register(fullName, email, password);
+      }
+
+      navigate("/");
+    } catch (err) {
+      setError(
+        err.response?.data?.detail || "Something went wrong. Please try again.",
+      );
+    } finally {
+      setLoading(false);
+    }
   };
+
+  // =========================
+  // SWITCH LOGIN / REGISTER
+  // =========================
 
   const switchMode = (loginMode) => {
     setIsLogin(loginMode);
     setShowPassword(false);
+    setError("");
+    setPassword("");
+    setConfirmPassword("");
+
+    navigate(loginMode ? "/login" : "/register");
   };
 
   return (
@@ -127,6 +183,8 @@ function AuthPage() {
                       type="text"
                       className="form-control"
                       placeholder="Enter your full name"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
                       required
                     />
                   </div>
@@ -143,6 +201,8 @@ function AuthPage() {
                     type="email"
                     className="form-control"
                     placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
                     required
                   />
                 </div>
@@ -158,8 +218,10 @@ function AuthPage() {
                     type={showPassword ? "text" : "password"}
                     className="form-control"
                     placeholder="Enter your password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
                     required
-                    minLength={6}
+                    minLength={8}
                   />
 
                   <button
@@ -184,10 +246,19 @@ function AuthPage() {
                       type="password"
                       className="form-control"
                       placeholder="Confirm your password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
                       required
-                      minLength={6}
+                      minLength={8}
                     />
                   </div>
+                </div>
+              )}
+
+              {/* Error Message */}
+              {error && (
+                <div className="alert alert-danger py-2 small" role="alert">
+                  {error}
                 </div>
               )}
 
@@ -207,9 +278,15 @@ function AuthPage() {
               <button
                 type="submit"
                 className="auth-submit-btn w-100 d-flex align-items-center justify-content-center gap-3"
+                disabled={loading}
               >
-                {isLogin ? "Sign in" : "Create account"}
-                <FaArrowRight />
+                {loading
+                  ? "Please wait..."
+                  : isLogin
+                    ? "Sign in"
+                    : "Create account"}
+
+                {!loading && <FaArrowRight />}
               </button>
             </form>
 

@@ -3,6 +3,7 @@ import HowItWorks from "../components/HowItWorks";
 import RecommendationSection from "../components/RecommendationSection";
 import CategoriesSection from "../components/CategoriesSection";
 import StoresSection from "../components/StoresSection";
+import CompareShowcase from "../components/CompareShowcase";
 
 function Home() {
   return (
@@ -12,6 +13,7 @@ function Home() {
       <CategoriesSection />
       <HowItWorks />
       <RecommendationSection />
+      <CompareShowcase />
     </main>
   );
 }

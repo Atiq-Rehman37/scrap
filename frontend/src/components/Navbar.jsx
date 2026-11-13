@@ -1,7 +1,16 @@
-import { Link } from "react-router-dom";
-import { FaArrowRight } from "react-icons/fa";
+import { Link, useNavigate } from "react-router-dom";
+import { FaArrowRight, FaHeart, FaSignOutAlt } from "react-icons/fa";
+import { useAuth } from "../context/AuthContext";
 
 function Navbar() {
+  const { user, isAuthenticated, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    logout();
+    navigate("/");
+  };
+
   return (
     <nav className="navbar navbar-expand-lg pricewise-navbar sticky-top">
       <div className="container py-2">
@@ -42,16 +51,41 @@ function Navbar() {
               Compare prices
             </Link>
 
-            <Link
-              to="/login"
-              className="btn btn-outline-secondary navbar-signin"
-            >
-              Sign in
-            </Link>
+            {isAuthenticated ? (
+              <>
+                <Link
+                  to="/favorites"
+                  className="btn btn-outline-secondary navbar-signin d-flex align-items-center gap-2"
+                >
+                  <FaHeart className="text-danger" />
+                  Favorites
+                </Link>
 
-            <Link to="/register" className="btn btn-success navbar-register">
-              Create account <FaArrowRight className="ms-1" size={11} />
-            </Link>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="btn btn-success navbar-register"
+                >
+                  Logout <FaSignOutAlt className="ms-1" size={13} />
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  to="/login"
+                  className="btn btn-outline-secondary navbar-signin"
+                >
+                  Sign in
+                </Link>
+
+                <Link
+                  to="/register"
+                  className="btn btn-success navbar-register"
+                >
+                  Create account <FaArrowRight className="ms-1" size={11} />
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </div>

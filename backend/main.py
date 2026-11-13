@@ -3,6 +3,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from routes.search_routes import router as search_router
+from routes.auth_routes import router as auth_router
+from routes.favorites_routes import router as favorites_router
 
 
 app = FastAPI(
@@ -27,6 +29,12 @@ app.include_router(
     prefix="/api"
 )
 
+app.include_router(
+    auth_router,
+    prefix="/api"
+)
+
+app.include_router(favorites_router, prefix="/api")
 
 @app.get("/")
 def home():
