@@ -51,8 +51,6 @@ function AppLayout() {
       {!removePreloader && <Preloader isVisible={showPreloader} />}
       <ScrollToSection />
 
-      <ScrollToSection />
-
       {!isAuthPage && (
         <>
           <Navbar />
