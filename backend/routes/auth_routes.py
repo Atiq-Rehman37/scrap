@@ -1,3 +1,4 @@
+
 import os
 from datetime import datetime, timedelta, timezone
 
@@ -12,17 +13,16 @@ from dotenv import load_dotenv
 from database.user_repository import (
     create_user,
     get_user_by_email,
-    get_user_by_id
+    get_user_by_id,
+    update_user
 )
 
 load_dotenv()
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
-# Password hashing
 password_hash = PasswordHash.recommended()
 
-# JWT configuration
 SECRET_KEY = os.getenv("JWT_SECRET_KEY")
 ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 TOKEN_EXPIRE_MINUTES = int(
@@ -45,6 +45,11 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
+
+
+class UpdateProfileRequest(BaseModel):
+    full_name: str
+    email: EmailStr
 
 
 # =========================
@@ -187,3 +192,47 @@ def login_user(data: LoginRequest):
 @router.get("/me")
 def get_me(user: dict = Depends(get_current_user)):
     return user
+
+
+# =========================
+# UPDATE PROFILE
+# =========================
+
+@router.put("/me")
+def edit_profile(
+    data: UpdateProfileRequest,
+    user: dict = Depends(get_current_user)
+):
+
+    full_name = data.full_name.strip()
+    email = data.email.lower().strip()
+
+    if not full_name:
+        raise HTTPException(
+            status_code=400,
+            detail="Full name is required"
+        )
+
+    try:
+        updated_user = update_user(
+            user["id"],
+            full_name,
+            email
+        )
+
+    except UniqueViolation:
+        raise HTTPException(
+            status_code=409,
+            detail="This email is already registered"
+        )
+
+    if updated_user is None:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found"
+        )
+
+    return {
+        "message": "Profile updated successfully",
+        "user": updated_user
+    }

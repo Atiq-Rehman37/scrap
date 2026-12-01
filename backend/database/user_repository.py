@@ -91,3 +91,42 @@ def get_user_by_id(user_id):
 
     finally:
         connection.close()
+
+
+def update_user(user_id, full_name, email):
+    connection = get_connection()
+
+    try:
+        with connection.cursor() as cursor:
+            query = """
+                UPDATE users
+                SET full_name = %s, email = %s
+                WHERE id = %s
+                RETURNING id, full_name, email, created_at
+            """
+
+            cursor.execute(
+                query,
+                (full_name, email, user_id)
+            )
+
+            row = cursor.fetchone()
+
+        connection.commit()
+
+        if row is None:
+            return None
+
+        return {
+            "id": row[0],
+            "full_name": row[1],
+            "email": row[2],
+            "created_at": row[3]
+        }
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()
