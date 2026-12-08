@@ -1,6 +1,5 @@
 
 import os
-import time
 from urllib.parse import quote
 
 from selenium import webdriver
@@ -34,17 +33,28 @@ def scrape_aliexpress(query):
     )
 
     options = webdriver.ChromeOptions()
+
     options.add_argument("--window-size=1366,900")
+    options.add_argument("--disable-notifications")
+
+    # Reduce unnecessary resource loading
+    options.add_experimental_option(
+        "prefs",
+        {
+            "profile.managed_default_content_settings.images": 2
+        }
+    )
 
     driver = webdriver.Chrome(options=options)
 
     try:
         print(f"[ALIEXPRESS] Opening: {url}")
 
+        driver.set_page_load_timeout(25)
         driver.get(url)
 
         try:
-            WebDriverWait(driver, 30).until(
+            WebDriverWait(driver, 15).until(
                 lambda d: d.find_elements(
                     By.CSS_SELECTOR,
                     CARD_SELECTOR
@@ -55,14 +65,10 @@ def scrape_aliexpress(query):
             print("[ALIEXPRESS] No product cards found")
             return []
 
-        # Scroll to load more products
-        for _ in range(4):
-            driver.execute_script(
-                "window.scrollBy(0, 800);"
-            )
-            time.sleep(2)
-
-        time.sleep(3)
+        # One short scroll to trigger lazy-loaded content
+        driver.execute_script(
+            "window.scrollTo(0, 700);"
+        )
 
         elements = driver.find_elements(
             By.CSS_SELECTOR,
@@ -105,11 +111,6 @@ def scrape_aliexpress(query):
                 encoding="utf-8"
             ) as file:
                 file.write(html_cards[0])
-
-            print(
-                "[ALIEXPRESS] First product HTML "
-                f"saved to: {debug_file}"
-            )
 
         return html_cards
 

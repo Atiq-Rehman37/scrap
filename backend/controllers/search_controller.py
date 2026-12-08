@@ -1,27 +1,40 @@
+
 import logging
 import math
 import re
+import time
+
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
 
 from scraper.Amazon.scraper import scrape_amazon
 from scraper.Amazon.parser import parse_product as parse_amazon_product
+
 from scraper.Daraz.scraper import scrape_daraz
 from scraper.Daraz.parser import parse_product as parse_daraz_product
+
 from scraper.Priceoye.scraper import scrape_priceoye
 from scraper.Priceoye.parser import parse_product as parse_priceoye_product
+
 from scraper.Laam.scraper import scrape_laam
 from scraper.Laam.parser import parse_laam_product
+
 from scraper.Zappos.scraper import scrape_zappos
 from scraper.Zappos.parser import parse_zappos_products
+
 from scraper.Banggood.scraper import scrape_banggood
 from scraper.Banggood.parser import parse_banggood
+
 from scraper.Nordstrom.scraper import scrape_nordstrom
 from scraper.Nordstrom.parser import parse_nordstrom_products
+
 from scraper.Flipkart.scraper import scrape_flipkart
 from scraper.Flipkart.parser import parse_flipkart_products
+
 from scraper.Joom.scraper import scrape_joom
 from scraper.Joom.parser import parse_joom_products
+
 from scraper.AliExpress.scraper import scrape_aliexpress
 from scraper.AliExpress.parser import parse_aliexpress_products
 
@@ -29,14 +42,21 @@ from database.product_repository import insert_products
 from ai.search_recommender import recommend_search_results
 from matching.product_matcher import match_product
 
+
 logger = logging.getLogger(__name__)
+
 DEBUG = True
+
+# Run only two Selenium browsers simultaneously.
+MAX_WORKERS = 2
 
 # Choose one store, a subset, or all stores.
 # TEST_STORE takes precedence when it is not None.
 TEST_STORE = None
 TEST_STORES = None
+
 # After successful testing: TEST_STORES = None
+
 
 STORE_CONFIGS = [
     ("Amazon", scrape_amazon, parse_amazon_product, False),
@@ -60,54 +80,96 @@ def debug_print(*args):
 def collect_store_products(store, query, scraper, parser, batch_parser=False):
     try:
         debug_print(f"{store}: scraping started")
+
         html_cards = scraper(query)
+
         if not html_cards:
             debug_print(f"{store}: 0 HTML cards")
             return []
 
         debug_print(f"{store}: HTML cards = {len(html_cards)}")
+
         if batch_parser:
             results = parser(html_cards)
+
             if not isinstance(results, list):
                 debug_print(f"{store}: invalid batch parser result")
                 return []
-            products = [item for item in results if isinstance(item, dict)]
+
+            products = [
+                item for item in results
+                if isinstance(item, dict)
+            ]
+
         else:
             products = []
+
             for index, html in enumerate(html_cards):
                 try:
                     result = parser(html)
+
                     if isinstance(result, dict):
                         products.append(result)
-                    elif isinstance(result, list):
-                        products.extend(item for item in result if isinstance(item, dict))
-                except Exception:
-                    logger.exception("%s: card %s parsing failed", store, index)
 
-        debug_print(f"{store}: parsed products = {len(products)}")
+                    elif isinstance(result, list):
+                        products.extend(
+                            item for item in result
+                            if isinstance(item, dict)
+                        )
+
+                except Exception:
+                    logger.exception(
+                        "%s: card %s parsing failed",
+                        store,
+                        index
+                    )
+
+        debug_print(
+            f"{store}: parsed products = {len(products)}"
+        )
+
         if products:
-            debug_print(f"{store}: first parsed product =", products[0])
+            debug_print(
+                f"{store}: first parsed product =",
+                products[0]
+            )
+
         return products
+
     except Exception:
-        logger.exception("%s: scraping pipeline failed", store)
+        logger.exception(
+            "%s: scraping pipeline failed",
+            store
+        )
         return []
 
 
 def parse_price(value):
     if value is None or isinstance(value, bool):
         return None
+
     if isinstance(value, (int, float, Decimal)):
         try:
             number = float(value)
             return number if math.isfinite(number) else None
         except (ValueError, OverflowError):
             return None
-    match = re.search(r"\d[\d,]*(?:\.\d+)?", str(value).strip())
+
+    match = re.search(
+        r"\d[\d,]*(?:\.\d+)?",
+        str(value).strip()
+    )
+
     if not match:
         return None
+
     try:
-        number = float(match.group().replace(",", ""))
+        number = float(
+            match.group().replace(",", "")
+        )
+
         return number if math.isfinite(number) else None
+
     except ValueError:
         return None
 
@@ -115,12 +177,24 @@ def parse_price(value):
 def parse_rating(value):
     if value is None or isinstance(value, bool):
         return None
-    match = re.search(r"\d+(?:\.\d+)?", str(value).strip())
+
+    match = re.search(
+        r"\d+(?:\.\d+)?",
+        str(value).strip()
+    )
+
     if not match:
         return None
+
     try:
         rating = float(match.group())
-        return rating if math.isfinite(rating) and 0 <= rating <= 5 else None
+
+        return (
+            rating
+            if math.isfinite(rating) and 0 <= rating <= 5
+            else None
+        )
+
     except ValueError:
         return None
 
@@ -128,19 +202,38 @@ def parse_rating(value):
 def parse_reviews(value):
     if value is None or isinstance(value, bool):
         return None
+
     text = str(value).strip()
+
     if text.startswith("(") and text.endswith(")"):
         text = text[1:-1].strip()
-    match = re.fullmatch(r"(\d[\d,]*(?:\.\d+)?)\s*([KkMm]?)", text)
+
+    match = re.fullmatch(
+        r"(\d[\d,]*(?:\.\d+)?)\s*([KkMm]?)",
+        text
+    )
+
     if not match:
         return None
+
     try:
-        number = Decimal(match.group(1).replace(",", ""))
+        number = Decimal(
+            match.group(1).replace(",", "")
+        )
+
         suffix = match.group(2).lower()
+
         if not suffix and number != number.to_integral_value():
             return None
-        result = number * {"": 1, "k": 1000, "m": 1000000}[suffix]
+
+        result = number * {
+            "": 1,
+            "k": 1000,
+            "m": 1000000
+        }[suffix]
+
         return int(result) if result >= 0 else None
+
     except (InvalidOperation, ValueError, OverflowError):
         return None
 
@@ -148,9 +241,15 @@ def parse_reviews(value):
 def is_valid_url(value):
     if not isinstance(value, str):
         return False
+
     try:
         parsed = urlsplit(value.strip())
-        return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+        return (
+            parsed.scheme in ("http", "https")
+            and bool(parsed.netloc)
+        )
+
     except ValueError:
         return False
 
@@ -159,70 +258,136 @@ def normalize_product(product):
     if not isinstance(product, dict):
         debug_print("Rejected: invalid product object")
         return None
+
     product = product.copy()
+
     required_fields = [
-        "store", "title", "brand", "price", "rating",
-        "reviews_count", "product_url", "image_url", "availability"
+        "store",
+        "title",
+        "brand",
+        "price",
+        "rating",
+        "reviews_count",
+        "product_url",
+        "image_url",
+        "availability"
     ]
+
     for field in required_fields:
         value = product.get(field)
+
         if value is None:
-            debug_print(f"Rejected: missing {field} |", product.get("title"))
+            debug_print(
+                f"Rejected: missing {field} |",
+                product.get("title")
+            )
             return None
+
         if isinstance(value, str) and not value.strip():
-            debug_print(f"Rejected: empty {field} |", product.get("title"))
+            debug_print(
+                f"Rejected: empty {field} |",
+                product.get("title")
+            )
             return None
 
     price = parse_price(product["price"])
     rating = parse_rating(product["rating"])
-    reviews_count = parse_reviews(product["reviews_count"])
+    reviews_count = parse_reviews(
+        product["reviews_count"]
+    )
+
     if price is None or price <= 0:
-        debug_print("Rejected: invalid price |", product.get("title"))
-        return None
-    if rating is None:
-        debug_print("Rejected: invalid rating |", product.get("title"))
-        return None
-    if reviews_count is None:
-        debug_print("Rejected: invalid reviews |", product.get("title"), product.get("reviews_count"))
+        debug_print(
+            "Rejected: invalid price |",
+            product.get("title")
+        )
         return None
 
-    product_url = str(product["product_url"]).strip()
-    image_url = str(product["image_url"]).strip()
-    if not is_valid_url(product_url):
-        debug_print("Rejected: invalid product URL |", product.get("title"))
+    if rating is None:
+        debug_print(
+            "Rejected: invalid rating |",
+            product.get("title")
+        )
         return None
+
+    if reviews_count is None:
+        debug_print(
+            "Rejected: invalid reviews |",
+            product.get("title"),
+            product.get("reviews_count")
+        )
+        return None
+
+    product_url = str(
+        product["product_url"]
+    ).strip()
+
+    image_url = str(
+        product["image_url"]
+    ).strip()
+
+    if not is_valid_url(product_url):
+        debug_print(
+            "Rejected: invalid product URL |",
+            product.get("title")
+        )
+        return None
+
     if not is_valid_url(image_url):
-        debug_print("Rejected: invalid image URL |", product.get("title"))
+        debug_print(
+            "Rejected: invalid image URL |",
+            product.get("title")
+        )
         return None
 
     product["store"] = str(product["store"]).strip()
     product["title"] = str(product["title"]).strip()
     product["brand"] = str(product["brand"]).strip()
+
     product["price"] = price
     product["rating"] = rating
     product["reviews_count"] = reviews_count
+
     product["product_url"] = product_url
     product["image_url"] = image_url
-    # Preserve the original availability label (not necessarily verified).
-    product["availability"] = str(product["availability"]).strip()
+
+    # Preserve the original availability label.
+    # It is not necessarily verified.
+    product["availability"] = str(
+        product["availability"]
+    ).strip()
+
     return product
 
 
 def filter_laam_products(products, query):
     filtered = []
+
     for product in products:
         title = product.get("title")
+
         if not title:
             continue
+
         try:
             match = match_product(query, title)
-            if match.get("match_type") in {"accessory", "different_model"}:
+
+            if match.get("match_type") in {
+                "accessory",
+                "different_model"
+            }:
                 continue
+
             if match.get("match_score", 0) <= 0:
                 continue
+
             filtered.append(product)
+
         except Exception:
-            logger.exception("LAAM product matching failed")
+            logger.exception(
+                "LAAM product matching failed"
+            )
+
     return filtered
 
 
@@ -233,32 +398,72 @@ MIN_RELEVANCE_SCORE = 0.35
 def filter_relevant_products(products, query):
     relevant = []
     rejected = 0
+
     for product in products:
-        title = product.get("title", "") if isinstance(product, dict) else ""
+        title = (
+            product.get("title", "")
+            if isinstance(product, dict)
+            else ""
+        )
+
         try:
             match = match_product(query, title)
+
         except Exception:
-            logger.exception("Product relevance matching failed for: %s", title)
+            logger.exception(
+                "Product relevance matching failed for: %s",
+                title
+            )
             rejected += 1
             continue
 
         match_type = match.get("match_type")
-        score = float(match.get("match_score") or 0)
-        if match_type in {"accessory", "different_model", "irrelevant"} or score < MIN_RELEVANCE_SCORE:
+        score = float(
+            match.get("match_score") or 0
+        )
+
+        if (
+            match_type in {
+                "accessory",
+                "different_model",
+                "irrelevant"
+            }
+            or score < MIN_RELEVANCE_SCORE
+        ):
             rejected += 1
-            debug_print(f"Irrelevant: {match_type} ({score:.2f}) | {title}")
+
+            debug_print(
+                f"Irrelevant: {match_type} ({score:.2f}) | {title}"
+            )
+
             continue
-        # Keep DB/API schema unchanged; don't add extra matching fields here.
+
+        # Keep DB/API schema unchanged.
         relevant.append(product)
-    debug_print(f"RELEVANCE FILTER: kept={len(relevant)}, rejected={rejected}")
+
+    debug_print(
+        f"RELEVANCE FILTER: kept={len(relevant)}, rejected={rejected}"
+    )
+
     return relevant
 
 
 def search_product_controller(query):
     query = str(query or "").strip()
-    ai_result = {"product_type": None, "candidates_found": 0, "recommendations": []}
+
+    ai_result = {
+        "product_type": None,
+        "candidates_found": 0,
+        "recommendations": []
+    }
+
     if not query:
-        return {"query": query, "products_found": 0, "products": [], "ai": ai_result}
+        return {
+            "query": query,
+            "products_found": 0,
+            "products": [],
+            "ai": ai_result
+        }
 
     debug_print("=" * 55)
     debug_print("SEARCH QUERY:", query)
@@ -267,58 +472,208 @@ def search_product_controller(query):
     selected = [
         config for config in STORE_CONFIGS
         if (TEST_STORE is None or config[0] == TEST_STORE)
-        and (TEST_STORE is not None or TEST_STORES is None or config[0] in TEST_STORES)
+        and (
+            TEST_STORE is not None
+            or TEST_STORES is None
+            or config[0] in TEST_STORES
+        )
     ]
-    debug_print("SELECTED STORES:", ", ".join(item[0] for item in selected) or "none")
+
+    debug_print(
+        "SELECTED STORES:",
+        ", ".join(item[0] for item in selected) or "none"
+    )
+
+    # ---------------------------------------------------------
+    # PARALLEL SCRAPING
+    # ---------------------------------------------------------
 
     all_products = []
-    for store, scraper, parser, batch_parser in selected:
-        products = collect_store_products(store, query, scraper, parser, batch_parser)
-        all_products.extend(products)
 
-    debug_print("TOTAL PARSED PRODUCTS:", len(all_products))
-    relevant_products = filter_relevant_products(all_products, query)
+    scraping_start_time = time.perf_counter()
+
+    # Store results by their original STORE_CONFIGS position.
+    # This preserves the original store order.
+    store_results = {}
+
+    with ThreadPoolExecutor(
+        max_workers=MAX_WORKERS
+    ) as executor:
+
+        futures = {
+            executor.submit(
+                collect_store_products,
+                store,
+                query,
+                scraper,
+                parser,
+                batch_parser
+            ): (index, store)
+
+            for index, (
+                store,
+                scraper,
+                parser,
+                batch_parser
+            ) in enumerate(selected)
+        }
+
+        for future in as_completed(futures):
+            index, store = futures[future]
+
+            try:
+                products = future.result()
+
+                store_results[index] = products
+
+                debug_print(
+                    f"{store}: completed with {len(products)} products"
+                )
+
+            except Exception:
+                logger.exception(
+                    "%s: parallel execution failed",
+                    store
+                )
+
+                store_results[index] = []
+
+    scraping_time = (
+        time.perf_counter() - scraping_start_time
+    )
+
+    # Combine results in the original store order.
+    for index in range(len(selected)):
+        all_products.extend(
+            store_results.get(index, [])
+        )
+
+    debug_print(
+        f"TOTAL SCRAPING TIME: {scraping_time:.2f} seconds"
+    )
+
+    debug_print(
+        "TOTAL PARSED PRODUCTS:",
+        len(all_products)
+    )
+
+    # ---------------------------------------------------------
+    # PRODUCT RELEVANCE FILTERING
+    # ---------------------------------------------------------
+
+    relevant_products = filter_relevant_products(
+        all_products,
+        query
+    )
+
+    # ---------------------------------------------------------
+    # NORMALIZATION AND DUPLICATE REMOVAL
+    # ---------------------------------------------------------
+
     clean_products = []
+
     seen_products = set()
+
     rejected_count = 0
     duplicate_count = 0
+
     for product in relevant_products:
         clean_product = normalize_product(product)
+
         if clean_product is None:
             rejected_count += 1
             continue
-        unique_key = (clean_product["store"].lower(), clean_product["product_url"])
+
+        unique_key = (
+            clean_product["store"].lower(),
+            clean_product["product_url"]
+        )
+
         if unique_key in seen_products:
             duplicate_count += 1
             continue
+
         seen_products.add(unique_key)
+
         clean_products.append(clean_product)
 
     debug_print("-" * 55)
-    debug_print("PARSED PRODUCTS:", len(all_products))
-    debug_print("REJECTED PRODUCTS:", rejected_count)
-    debug_print("DUPLICATE PRODUCTS:", duplicate_count)
-    debug_print("CLEAN PRODUCTS:", len(clean_products))
+
+    debug_print(
+        "PARSED PRODUCTS:",
+        len(all_products)
+    )
+
+    debug_print(
+        "REJECTED PRODUCTS:",
+        rejected_count
+    )
+
+    debug_print(
+        "DUPLICATE PRODUCTS:",
+        duplicate_count
+    )
+
+    debug_print(
+        "CLEAN PRODUCTS:",
+        len(clean_products)
+    )
+
     debug_print("-" * 55)
 
+    # ---------------------------------------------------------
+    # DATABASE INSERTION AND AI RECOMMENDATIONS
+    # ---------------------------------------------------------
+
     if clean_products:
-        try:
-            debug_print("PostgreSQL insertion started")
-            insert_products(clean_products)
-            debug_print("PostgreSQL insertion completed")
-        except Exception:
-            logger.exception("PostgreSQL insertion failed")
 
         try:
-            debug_print("AI recommendation started")
-            result = recommend_search_results(clean_products, query=query, top_n=10)
+            debug_print(
+                "PostgreSQL insertion started"
+            )
+
+            insert_products(clean_products)
+
+            debug_print(
+                "PostgreSQL insertion completed"
+            )
+
+        except Exception:
+            logger.exception(
+                "PostgreSQL insertion failed"
+            )
+
+        try:
+            debug_print(
+                "AI recommendation started"
+            )
+
+            result = recommend_search_results(
+                clean_products,
+                query=query,
+                top_n=10
+            )
+
             if isinstance(result, dict):
                 ai_result.update(result)
-            debug_print("AI recommendation completed")
+
+            debug_print(
+                "AI recommendation completed"
+            )
+
         except Exception:
-            logger.exception("AI recommendation failed")
+            logger.exception(
+                "AI recommendation failed"
+            )
+
     else:
-        debug_print("No clean products available for database or AI")
+        debug_print(
+            "No clean products available for database or AI"
+        )
+
+    # ---------------------------------------------------------
+    # API RESPONSE
+    # ---------------------------------------------------------
 
     return {
         "query": query,
@@ -326,7 +681,13 @@ def search_product_controller(query):
         "products": clean_products,
         "ai": {
             "product_type": ai_result.get("product_type"),
-            "candidates_found": ai_result.get("candidates_found", 0),
-            "recommendations": ai_result.get("recommendations", []),
+            "candidates_found": ai_result.get(
+                "candidates_found",
+                0
+            ),
+            "recommendations": ai_result.get(
+                "recommendations",
+                []
+            ),
         },
     }
