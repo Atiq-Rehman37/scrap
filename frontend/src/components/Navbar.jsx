@@ -48,6 +48,10 @@ function Navbar() {
             </Link>
 
             <Link to="/products" className="nav-link">
+              Products
+            </Link>
+
+            <Link to="/compare" className="nav-link">
               Compare prices
             </Link>
 

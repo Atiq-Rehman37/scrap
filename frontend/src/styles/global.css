@@ -371,6 +371,83 @@ html {
   }
 }
 
+
+
+/* =========================================
+   PRICEWISE SEARCH CATEGORY DROPDOWNS
+========================================= */
+
+/* Shared dropdown styling */
+
+.pricewise-hero-search .category-select,
+.products-search .category-select {
+  width: 145px;
+  min-width: 125px;
+  flex-shrink: 0;
+
+  padding: 11px 32px 11px 12px;
+
+  color: #123f3d;
+  background-color: #f1f8f5;
+
+  border: 1px solid #dcebe5;
+  border-radius: 9px;
+
+  font-size: 0.84rem;
+  font-weight: 600;
+
+  cursor: pointer;
+  box-shadow: none;
+  outline: none;
+
+  transition: all 0.2s ease;
+}
+
+/* Hover effect */
+
+.pricewise-hero-search .category-select:hover,
+.products-search .category-select:hover {
+  background-color: #eaf5f0;
+  border-color: #a8d8cb;
+}
+
+/* Focus effect - no default outline */
+
+.pricewise-hero-search .category-select:focus,
+.products-search .category-select:focus,
+.pricewise-hero-search .category-select:focus-visible,
+.products-search .category-select:focus-visible {
+  color: #123f3d;
+  background-color: #f1f8f5;
+  border-color: #07877d;
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(7, 135, 125, 0.10);
+}
+
+/* Dropdown options */
+
+.pricewise-hero-search .category-select option,
+.products-search .category-select option {
+  padding: 10px;
+  color: #123f3d;
+  background-color: #ffffff;
+  font-weight: 500;
+}
+
+/* =========================================
+   RESPONSIVE DROPDOWNS
+========================================= */
+
+@media (max-width: 576px) {
+  .pricewise-hero-search .category-select,
+  .products-search .category-select {
+    width: 100%;
+    max-width: 100%;
+    border-radius: 8px;
+  }
+}
+
+
 @media (max-width: 767px) {
   .pricewise-hero {
     padding: 42px 0 35px;

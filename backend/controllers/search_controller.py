@@ -72,6 +72,23 @@ STORE_CONFIGS = [
 ]
 
 
+# Stores available for each user-selected product category.
+STORE_CATEGORIES = {
+    "Amazon": ["electronics", "clothing"],
+    "Daraz": ["electronics", "clothing"],
+    "PriceOye": ["electronics"],
+    "LAAM": ["clothing"],
+    "Zappos": ["clothing"],
+    "Banggood": ["electronics"],
+    "Nordstrom": ["clothing"],
+    "Flipkart": ["electronics", "clothing"],
+    "Joom": ["electronics", "clothing"],
+    "AliExpress": ["electronics", "clothing"],
+}
+
+SUPPORTED_CATEGORIES = {"electronics", "clothing"}
+
+
 def debug_print(*args):
     if DEBUG:
         print("[DEBUG]", *args, flush=True)
@@ -448,7 +465,7 @@ def filter_relevant_products(products, query):
     return relevant
 
 
-def search_product_controller(query):
+def search_product_controller(query, category):
     query = str(query or "").strip()
 
     ai_result = {
@@ -460,6 +477,7 @@ def search_product_controller(query):
     if not query:
         return {
             "query": query,
+            "category": category,
             "products_found": 0,
             "products": [],
             "ai": ai_result
@@ -469,15 +487,40 @@ def search_product_controller(query):
     debug_print("SEARCH QUERY:", query)
     debug_print("=" * 55)
 
-    selected = [
-        config for config in STORE_CONFIGS
-        if (TEST_STORE is None or config[0] == TEST_STORE)
-        and (
-            TEST_STORE is not None
-            or TEST_STORES is None
-            or config[0] in TEST_STORES
-        )
-    ]
+    # Normalize and validate the category received from the frontend.
+    category = str(category or "").strip().lower()
+
+    if category not in SUPPORTED_CATEGORIES:
+        return {
+            "query": query,
+            "category": category,
+            "products_found": 0,
+            "products": [],
+            "error": (
+                "Invalid category. Supported categories are: "
+                + ", ".join(sorted(SUPPORTED_CATEGORIES))
+            ),
+            "ai": ai_result
+        }
+
+    # TEST_STORE takes priority for manual single-store testing.
+    if TEST_STORE is not None:
+        selected = [
+            config for config in STORE_CONFIGS
+            if config[0] == TEST_STORE
+        ]
+
+    else:
+        selected = [
+            config for config in STORE_CONFIGS
+            if category in STORE_CATEGORIES.get(config[0], [])
+            and (
+                TEST_STORES is None
+                or config[0] in TEST_STORES
+            )
+        ]
+
+    debug_print("SELECTED CATEGORY:", category)
 
     debug_print(
         "SELECTED STORES:",
@@ -677,6 +720,7 @@ def search_product_controller(query):
 
     return {
         "query": query,
+        "category": category,
         "products_found": len(clean_products),
         "products": clean_products,
         "ai": {

@@ -12,8 +12,9 @@ import { useProducts } from "../context/ProductContext";
 
 function HeroSection() {
   const [query, setQuery] = useState("");
+
   const navigate = useNavigate();
-  const { searchProducts } = useProducts();
+  const { searchProducts, category, setCategory } = useProducts();
 
   const handleSearch = async (e) => {
     e.preventDefault();
@@ -25,7 +26,7 @@ function HeroSection() {
     setQuery("");
     navigate("/products");
 
-    await searchProducts(searchQuery);
+    await searchProducts(searchQuery, category);
   };
 
   return (
@@ -61,11 +62,23 @@ function HeroSection() {
                     <FaSearch />
                   </span>
 
+                  <select
+                    className="form-select category-select"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    aria-label="Select product category"
+                    style={{ maxWidth: "145px" }}
+                  >
+                    <option value="electronics">Electronics</option>
+                    <option value="clothing">Clothing</option>
+                  </select>
+
                   <input
                     type="search"
                     className="form-control"
-                    placeholder='Try "Samsung Galaxy A55" or "stitched kurta"'
+                    placeholder='Try "Samsung Galaxy A55" or "Nike Hoodie"'
                     value={query}
+                    required
                     onChange={(e) => setQuery(e.target.value)}
                     aria-label="Search products"
                   />

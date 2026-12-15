@@ -5,6 +5,8 @@ const ProductContext = createContext();
 
 export function ProductProvider({ children }) {
   const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("electronics");
+
   const [products, setProducts] = useState([]);
   const [productsFound, setProductsFound] = useState(0);
 
@@ -53,13 +55,14 @@ export function ProductProvider({ children }) {
   // SEARCH PRODUCTS
   // =========================
 
-  const searchProducts = async (searchQuery) => {
+  const searchProducts = async (searchQuery, selectedCategory = category) => {
     try {
       setLoading(true);
       setError(null);
 
-      // Set immediately so loader can show the current query
+      // Save query and selected category
       setQuery(searchQuery);
+      setCategory(selectedCategory);
 
       // Remove recommendations from previous search
       setAiRecommendations([]);
@@ -69,6 +72,7 @@ export function ProductProvider({ children }) {
       const response = await axios.get("http://127.0.0.1:8000/api/search", {
         params: {
           q: searchQuery,
+          category: selectedCategory,
         },
       });
 
@@ -79,9 +83,7 @@ export function ProductProvider({ children }) {
 
       // AI recommendation data
       setAiRecommendations(response.data.ai?.recommendations || []);
-
       setAiProductType(response.data.ai?.product_type || "");
-
       setAiCandidatesFound(response.data.ai?.candidates_found || 0);
     } catch (error) {
       setError(error.response?.data?.detail || "Failed to fetch products");
@@ -109,6 +111,9 @@ export function ProductProvider({ children }) {
     <ProductContext.Provider
       value={{
         query,
+        category,
+        setCategory,
+
         products,
         productsFound,
 

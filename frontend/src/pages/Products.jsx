@@ -30,6 +30,8 @@ const DEFAULT_FILTERS = {
 function Products() {
   const {
     query,
+    category,
+    setCategory,
     products = [],
     productsFound,
     aiRecommendations = [],
@@ -52,7 +54,7 @@ function Products() {
     setSearchInput(query || "");
   }, [query]);
 
-  // SEARCH PRODUCTS USING EXISTING BACKEND API
+  // SEARCH PRODUCTS
   const handleSearch = async (e) => {
     e.preventDefault();
 
@@ -65,7 +67,7 @@ function Products() {
     setFilters(DEFAULT_FILTERS);
     setAppliedFilters(DEFAULT_FILTERS);
 
-    await searchProducts(searchQuery);
+    await searchProducts(searchQuery, category);
   };
 
   // DYNAMIC STORE LIST
@@ -253,18 +255,30 @@ function Products() {
               {/* PRODUCT SEARCH BAR */}
               <form
                 onSubmit={handleSearch}
-                className="products-search-form mt-4"
+                className="products-search-form mt-4  existing-search-class"
               >
                 <div className="input-group">
                   <span className="input-group-text">
                     <FaSearch />
                   </span>
 
+                  <select
+                    className="form-select category-select"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    aria-label="Select product category"
+                    style={{ maxWidth: "145px" }}
+                  >
+                    <option value="electronics">Electronics</option>
+                    <option value="clothing">Clothing</option>
+                  </select>
+
                   <input
                     type="search"
                     className="form-control"
                     placeholder="Search products, brands or models..."
                     value={searchInput}
+                    required
                     onChange={(e) => setSearchInput(e.target.value)}
                     aria-label="Search products"
                   />
