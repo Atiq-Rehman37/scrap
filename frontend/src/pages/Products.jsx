@@ -17,7 +17,7 @@ import AIProductCard from "../components/AIProductCard";
 
 import "../styles/products.css";
 
-const PRODUCTS_PER_PAGE = 12;
+const PRODUCTS_PER_PAGE = 8;
 
 const DEFAULT_FILTERS = {
   store: "all",
